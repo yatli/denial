@@ -204,6 +204,7 @@ class ShellOskPanel extends StatefulWidget {
     this.onStripDragEnd,
     this.onStripDragCancel,
     this.touchpad,
+    this.oskInput,
   });
 
   final ShellOskPresentation presentation;
@@ -293,6 +294,10 @@ class ShellOskPanel extends StatefulWidget {
   /// Shown between a split board's halves where it fits: the touchpad of
   /// desktop mode.
   final Widget? touchpad;
+
+  /// Gamepad and keyboard-driven inputs for the visible keyboard: D-pad and
+  /// stick movement, selection, and the Steam-style special keys.
+  final Stream<DenialShellKeyboardInput>? oskInput;
 
   /// The input deck's keyboard, in letters: ten of them between a narrow
   /// column of one key a row and the arrows.
@@ -432,6 +437,12 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
 
   StreamSubscription<DenialTextInputState>? _inputSubscription;
   DenialTextInputState? _input;
+  StreamSubscription<DenialShellKeyboardInput>? _oskInputSubscription;
+
+  /// The key a gamepad or keyboard highlight stands on, when one is driven
+  /// without a finger, and where it stood when the layer last changed.
+  _OskKeySpec? _keyboardFocus;
+  Offset? _keyboardFocusCenter;
 
   /// The end of what was typed into the focused editor, as far as the panel
   /// knows, and whether it reaches back to the editor's activation.
@@ -479,6 +490,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       _beginEditor();
     }
     _inputSubscription = widget.textInputStates?.listen(_handleInput);
+    _oskInputSubscription = widget.oskInput?.listen(_handleOskInput);
     _listenPredictions();
     _listenCandidates();
   }
@@ -542,6 +554,10 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       unawaited(_candidateSubscription?.cancel());
       _listenCandidates();
     }
+    if (oldWidget.oskInput != widget.oskInput) {
+      unawaited(_oskInputSubscription?.cancel());
+      _oskInputSubscription = widget.oskInput?.listen(_handleOskInput);
+    }
     // An automatic Shift must not open the other letters of a script without
     // capitals.
     if (oldWidget.layout != widget.layout) _updateAutoShift();
@@ -570,11 +586,14 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     // The mobile sheet is retained while hidden: each showing starts fresh.
     _releaseAll();
     _beginEditor();
+    _keyboardFocus = null;
+    _keyboardFocusCenter = null;
   }
 
   @override
   void dispose() {
     unawaited(_inputSubscription?.cancel());
+    unawaited(_oskInputSubscription?.cancel());
     unawaited(_predictionSubscription?.cancel());
     unawaited(_candidateSubscription?.cancel());
     _releaseAll();
@@ -1061,6 +1080,12 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
   bool _touchDown(int pointer, Offset position, Duration time) {
     final key = _geometry?.keyAt(position);
     if (!_visible || key == null) return false;
+    if (_keyboardFocus != null) {
+      setState(() {
+        _keyboardFocus = null;
+        _keyboardFocusCenter = null;
+      });
+    }
     // A swipe is one finger's.
     if (_touches.values.any((touch) => touch.swiping)) return false;
     final swipes =
@@ -1585,6 +1610,169 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     });
   }
 
+  _PlacedKey? _keyboardFocusedKey() {
+    final focus = _keyboardFocus;
+    final geometry = _geometry;
+    if (focus == null || geometry == null) return null;
+    for (final key in geometry.keys) {
+      if (key.spec == focus) return key;
+    }
+    return null;
+  }
+
+  _PlacedKey _defaultKeyboardFocus(_OskGeometry geometry) {
+    for (final key in geometry.keys) {
+      if (key.spec.control == _OskControl.space) return key;
+    }
+    return _nearestKeyboardKey(
+      geometry,
+      Offset(geometry.size.width / 2, geometry.size.height * 0.75),
+    );
+  }
+
+  _PlacedKey _nearestKeyboardKey(_OskGeometry geometry, Offset point) {
+    var best = geometry.keys.first;
+    var bestDistance = double.infinity;
+    for (final key in geometry.keys) {
+      final distance = (key.rect.center - point).distanceSquared;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = key;
+      }
+    }
+    return best;
+  }
+
+  /// The closest key in [direction] from [from]'s centre. Keys nearer the
+  /// same row or column win over those further off-axis, so a staggered board
+  /// still steps the way a D-pad or stick expects.
+  _PlacedKey? _keyboardNeighbour(
+    _OskGeometry geometry,
+    _PlacedKey from,
+    DenialShellKeyboardInput direction,
+  ) {
+    final origin = from.rect.center;
+    _PlacedKey? best;
+    var bestScore = double.infinity;
+    for (final key in geometry.keys) {
+      if (key.spec == from.spec) continue;
+      final delta = key.rect.center - origin;
+      final double primary;
+      final double cross;
+      switch (direction) {
+        case DenialShellKeyboardInput.left:
+          primary = -delta.dx;
+          cross = delta.dy.abs();
+        case DenialShellKeyboardInput.right:
+          primary = delta.dx;
+          cross = delta.dy.abs();
+        case DenialShellKeyboardInput.up:
+          primary = -delta.dy;
+          cross = delta.dx.abs();
+        case DenialShellKeyboardInput.down:
+          primary = delta.dy;
+          cross = delta.dx.abs();
+        default:
+          return null;
+      }
+      if (primary <= 1.0) continue;
+      final score = primary + cross * 2.2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = key;
+      }
+    }
+    return best;
+  }
+
+  void _focusKeyboardKey(_PlacedKey? key) {
+    if (key == null) return;
+    setState(() {
+      _keyboardFocus = key.spec;
+      _keyboardFocusCenter = key.rect.center;
+    });
+  }
+
+  /// Keeps the highlight on a key when the layer or layout changed under it:
+  /// it moves to the key nearest where the old one stood.
+  void _reconcileKeyboardFocus(_OskGeometry geometry) {
+    final focus = _keyboardFocus;
+    if (focus == null || geometry.keys.isEmpty) return;
+    for (final key in geometry.keys) {
+      if (key.spec == focus) return;
+    }
+    final anchor = _keyboardFocusCenter;
+    final nearest = anchor == null
+        ? _defaultKeyboardFocus(geometry)
+        : _nearestKeyboardKey(geometry, anchor);
+    _keyboardFocus = nearest.spec;
+    _keyboardFocusCenter = nearest.rect.center;
+  }
+
+  void _moveKeyboardFocus(DenialShellKeyboardInput direction) {
+    final geometry = _geometry;
+    if (geometry == null || geometry.keys.isEmpty) return;
+    final current = _keyboardFocusedKey();
+    if (current == null) {
+      _focusKeyboardKey(_defaultKeyboardFocus(geometry));
+      widget.onKeyDown?.call();
+      return;
+    }
+    final next = _keyboardNeighbour(geometry, current, direction);
+    if (next == null) return;
+    _focusKeyboardKey(next);
+    widget.onKeyDown?.call();
+  }
+
+  void _activateKeyboardKey() {
+    final key = _keyboardFocusedKey();
+    if (key == null) {
+      final geometry = _geometry;
+      if (geometry != null && geometry.keys.isNotEmpty) {
+        _focusKeyboardKey(_defaultKeyboardFocus(geometry));
+        widget.onKeyDown?.call();
+      }
+      return;
+    }
+    widget.onKeyDown?.call();
+    final spec = key.spec;
+    _pressed.press(spec);
+    _commit(spec);
+    _pressed.lift(spec, heldFor: Duration.zero);
+  }
+
+  void _handleOskInput(DenialShellKeyboardInput input) {
+    if (!_visible) return;
+    switch (input) {
+      case DenialShellKeyboardInput.up:
+      case DenialShellKeyboardInput.down:
+      case DenialShellKeyboardInput.left:
+      case DenialShellKeyboardInput.right:
+        _moveKeyboardFocus(input);
+      case DenialShellKeyboardInput.select:
+        _activateKeyboardKey();
+      case DenialShellKeyboardInput.backspace:
+        widget.onKeyDown?.call();
+        _backspace();
+      case DenialShellKeyboardInput.space:
+        widget.onKeyDown?.call();
+        _handleControl(_OskControl.space);
+      case DenialShellKeyboardInput.shift:
+        widget.onKeyDown?.call();
+        _tapShift(null);
+      case DenialShellKeyboardInput.enter:
+        widget.onKeyDown?.call();
+        _handleControl(_OskControl.enter);
+      case DenialShellKeyboardInput.dismiss:
+        if (_keyboardFocus != null) {
+          setState(() {
+            _keyboardFocus = null;
+            _keyboardFocusCenter = null;
+          });
+        }
+    }
+  }
+
   /// Space or Enter: typed text, or a shortcut while Ctrl, Alt, or Super is held.
   void _sendTyped(ShellOskKeyIntent intent, String text) {
     if (_ctrlArmed || _altArmed || _superArmed) {
@@ -1795,6 +1983,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
                 sides: sides,
                 deckSides: deckSides,
               );
+        _reconcileKeyboardFocus(geometry);
         final strip = suggestions == null
             ? null
             : _buildStrip(
@@ -1833,6 +2022,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
                               superArmed: _superArmed,
                               ctrlOnSymbols: _ctrlOnSymbols,
                               enterAction: _enterAction,
+                              focused: key.spec == _keyboardFocus,
                               pressed: _pressed.listenableFor(key.spec),
                               onActivate: () => _commit(key.spec),
                             ),
@@ -2723,6 +2913,7 @@ class _OskKeyCap extends StatelessWidget {
     this.superArmed = false,
     required this.ctrlOnSymbols,
     required this.enterAction,
+    this.focused = false,
     required this.pressed,
     required this.onActivate,
   });
@@ -2739,6 +2930,9 @@ class _OskKeyCap extends StatelessWidget {
   final bool superArmed;
   final bool ctrlOnSymbols;
   final DenialTextInputEnterAction enterAction;
+
+  /// A gamepad or keyboard highlight stands on this key.
+  final bool focused;
   final ValueListenable<bool> pressed;
 
   /// Types the key for assistive technology, which has no touch.
@@ -2865,6 +3059,7 @@ class _OskKeyCap extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      focused: focused,
       label: spec.semanticLabel(shift: shift, l10n: l10n),
       onTap: onActivate,
       child: ValueListenableBuilder<bool>(
@@ -2881,6 +3076,21 @@ class _OskKeyCap extends StatelessWidget {
                 )!
               : baseBackground;
 
+          final borderColor = focused
+              ? accent
+              : highlighted || isPressed
+              ? accent
+              : colors.hairlineSoft;
+          final borderWidth = focused ? 2.4 : 1.0;
+          final focusShadow = focused
+              ? [
+                  BoxShadow(
+                    color: accentPalette.primary.withValues(alpha: 0.45),
+                    blurRadius: 14,
+                    spreadRadius: 0.5,
+                  ),
+                ]
+              : null;
           final BoxDecoration decoration;
           if (deck) {
             final topColor = isPressed
@@ -2896,25 +3106,26 @@ class _OskKeyCap extends StatelessWidget {
                 colors: [topColor, background],
               ),
               borderRadius: borderRadius,
-              border: Border.all(
-                color: highlighted || isPressed ? accent : colors.hairlineSoft,
-              ),
-              boxShadow: isPressed
-                  ? [
-                      BoxShadow(
-                        color: accentPalette.primary.withValues(alpha: 0.38),
-                        blurRadius: 16,
-                      ),
-                    ]
-                  : null,
+              border: Border.all(color: borderColor, width: borderWidth),
+              boxShadow:
+                  focusShadow ??
+                  (isPressed
+                      ? [
+                          BoxShadow(
+                            color: accentPalette.primary.withValues(
+                              alpha: 0.38,
+                            ),
+                            blurRadius: 16,
+                          ),
+                        ]
+                      : null),
             );
           } else {
             decoration = BoxDecoration(
               color: background,
               borderRadius: borderRadius,
-              border: Border.all(
-                color: highlighted || isPressed ? accent : colors.hairlineSoft,
-              ),
+              border: Border.all(color: borderColor, width: borderWidth),
+              boxShadow: focusShadow,
             );
           }
 

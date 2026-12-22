@@ -25,6 +25,28 @@ enum DenialShellAction {
 
   /// Settings asked for the tablet lock screen editor.
   lockScreenEditor,
+
+  /// A keyboard shortcut or control client asked to toggle the software
+  /// keyboard.
+  toggleKeyboard,
+
+  /// One gamepad or keyboard-driven input for the visible software keyboard;
+  /// [DenialShellActionEvent.keyboardInput] names which.
+  keyboardInput,
+}
+
+/// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
+enum DenialShellKeyboardInput {
+  up,
+  down,
+  left,
+  right,
+  select,
+  backspace,
+  space,
+  shift,
+  enter,
+  dismiss,
 }
 
 class DenialShellActionEvent {
@@ -34,6 +56,7 @@ class DenialShellActionEvent {
     required this.requestId,
     required this.textureId,
     required this.workspaceId,
+    this.keyboardInput,
   });
 
   final DenialShellAction action;
@@ -41,6 +64,9 @@ class DenialShellActionEvent {
   final int requestId;
   final int? textureId;
   final int? workspaceId;
+
+  /// Which input [DenialShellAction.keyboardInput] carries; null otherwise.
+  final DenialShellKeyboardInput? keyboardInput;
 }
 
 // The bridge and services share these immutable snapshots without remapping.
