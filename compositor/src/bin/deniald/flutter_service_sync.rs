@@ -50,6 +50,7 @@ pub(super) fn read_unlocked_home(
     super::session_activation::start_unlocked_session();
     if let Some(mut engine) = events.frontend_mut().read_unlocked_home() {
         engine.set_plugin_actions(&events.plugin_actions);
+        engine.set_mobile_shell(events.frontend().mobile_without_desk());
         events.native_escape_shortcut = engine;
     }
     if let Some(arguments) = super::welcome::launch_arguments()

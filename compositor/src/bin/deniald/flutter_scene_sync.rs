@@ -247,6 +247,8 @@ pub(super) fn synchronize_flutter_input_layout(
     }
     let (previous, sampling_changed, routing_changed) =
         events.frontend_mut().install_input_layout(layout);
+    let mobile_shell = events.frontend().mobile_without_desk();
+    events.native_escape_shortcut.set_mobile_shell(mobile_shell);
     let first_generation_layout = previous.is_none();
     if let Some(previous) = previous {
         runtime.recycle_input_layout(previous);

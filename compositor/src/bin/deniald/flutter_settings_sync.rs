@@ -1106,6 +1106,7 @@ fn apply_control_shortcut_update(
     let mut prepared = prepared.map_err(control_conflict)?;
     let mut candidate_engine = prepared.take_engine();
     candidate_engine.set_plugin_actions(&events.plugin_actions);
+    candidate_engine.set_mobile_shell(events.frontend().mobile_without_desk());
     let previous_engine = std::mem::replace(&mut events.native_escape_shortcut, candidate_engine);
     if let Err(error) = events.frontend_mut().shortcuts.commit(prepared) {
         events.native_escape_shortcut = previous_engine;
@@ -1149,6 +1150,7 @@ pub(super) fn apply_shortcut_update(
         Ok(mut prepared) => {
             let mut candidate_engine = prepared.take_engine();
             candidate_engine.set_plugin_actions(&events.plugin_actions);
+            candidate_engine.set_mobile_shell(events.frontend().mobile_without_desk());
             let previous_engine =
                 std::mem::replace(&mut events.native_escape_shortcut, candidate_engine);
             let result = events.frontend_mut().shortcuts.commit(prepared);

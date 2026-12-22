@@ -312,7 +312,7 @@ hide the shell's slide-in software keyboard without a focused text editor:
 | Method | Parameters | Result or effect |
 | --- | --- | --- |
 | `shell.keyboard.toggle` | none | Toggle the shell software keyboard; showing it needs no focused editor, hiding it is a user dismissal |
-| `shell.keyboard.state` | none | `{"visible":bool,"height":uint}`: whether a software keyboard is visible and the slide-in panel's last reported logical height |
+| `shell.keyboard.state` | none | `{"visible":bool,"height":uint}`: whether the slide-in keyboard panel is shown (height nonzero) and its last reported logical height |
 | `shell.keyboard.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"backspace"\|"space"\|"shift"\|"enter"\|"dismiss"}` | Deliver one gamepad or keyboard input to the visible software keyboard |
 
 `shell.keyboard.toggle` and `shell.keyboard.input` queue a shell action; a
@@ -324,8 +324,10 @@ animates the panel.
 `up`, `down`, `left`, and `right` move the keyboard highlight between keys;
 `select` presses the highlighted key; `backspace`, `space`, `shift`, and
 `enter` act as those keys do; `dismiss` hides the keyboard. Inputs sent while
-no keyboard is visible are ignored. These commands are rejected while the
-secure session is locked, like the other shell commands.
+no keyboard is visible are ignored. `shell.keyboard.toggle` and
+`shell.keyboard.input` are rejected while the secure session is locked, like
+the other shell commands; `shell.keyboard.state` is a read and stays
+available. The state covers the slide-in panel, not the desktop input deck.
 
 ```sh
 denialctl keyboard            # shown or hidden
