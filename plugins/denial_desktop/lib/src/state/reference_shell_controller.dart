@@ -2215,6 +2215,20 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     }
   }
 
+  /// Shows or hides the software keyboard, as a keyboard shortcut or a
+  /// gamepad's OSK button asks. Closing it is a user dismissal, like dragging
+  /// the keyboard away.
+  void toggleEdgePanel() {
+    if (state.edgePanelVisible ||
+        state.edgePanelDragged ||
+        state.edgePanelDragActive ||
+        state.edgePanelScrollActive) {
+      dismissEdgePanel();
+    } else {
+      openEdgePanel();
+    }
+  }
+
   void openEdgePanel() {
     if (!state.locked && ref.read(inputDeckProvider).activeOutput != null) {
       return;

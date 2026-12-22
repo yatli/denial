@@ -15,6 +15,7 @@ import '../../state/osk_shape.dart';
 import '../../state/phone_desk.dart';
 import '../../state/reference_shell_controller.dart';
 import '../../state/reference_shell_profile.dart';
+import '../../state/shell_osk_input.dart';
 import '../input_deck/input_deck_touchpad.dart';
 import '../../features/mobile/mobile_selection_overlay_layer.dart'
     show mobileSelectionOverlayVisibleProvider;
@@ -185,6 +186,7 @@ class _ShellOskHostState extends ConsumerState<ShellOskHost> {
       touchpad: touchpadSettings == null
           ? null
           : InputDeckTouchpad(bridge: activeBridge, settings: touchpadSettings),
+      oskInput: ref.watch(shellOskInputProvider).inputs,
       textInputState: activeBridge.currentTextInputState,
       textInputStates: activeBridge.textInputStates,
       predictions: activeBridge.textPredictions,

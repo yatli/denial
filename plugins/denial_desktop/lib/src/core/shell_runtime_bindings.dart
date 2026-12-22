@@ -3,6 +3,7 @@ import 'package:denial_desktop/src/state/reference_shell_controller.dart';
 import 'package:denial_desktop/src/widgets/notification_open.dart';
 import 'package:denial_desktop/src/state/phone_desk.dart';
 import 'package:denial_desktop/src/state/reference_shell_profile.dart';
+import 'package:denial_desktop/src/state/shell_osk_input.dart';
 import 'package:denial_desktop/src/widgets/session/mobile_power_menu.dart';
 import 'package:denial_desktop/src/widgets/session/power_session_surface.dart';
 
@@ -13,7 +14,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:denial_flutter_sdk/input.dart'
     show shellClientPointerPressesProvider;
 import 'package:denial_flutter_sdk/platform.dart'
-    show DenialShellAction, DenialShellActionEvent;
+    show DenialShellAction, DenialShellActionEvent, DenialShellKeyboardInput;
 import 'package:denial_flutter_sdk/popups.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/settings.dart';
@@ -126,8 +127,29 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
       if (!mounted) {
         return;
       }
-      if (event.action == DenialShellAction.clientPointerPressed) {
-        ref.read(shellClientPointerPressesProvider.notifier).notePress();
+      switch (event.action) {
+        case DenialShellAction.clientPointerPressed:
+          ref.read(shellClientPointerPressesProvider.notifier).notePress();
+        case DenialShellAction.toggleKeyboard:
+          ref.read(referenceShellProvider.notifier).toggleEdgePanel();
+        case DenialShellAction.keyboardInput:
+          final input = event.keyboardInput;
+          if (input == DenialShellKeyboardInput.dismiss) {
+            ref.read(referenceShellProvider.notifier).dismissEdgePanel();
+          } else if (input != null) {
+            ref.read(shellOskInputProvider).send(input);
+          }
+        case DenialShellAction.applications when widget.mobilePresentation:
+          ref.read(referenceShellProvider.notifier).goHome();
+        case DenialShellAction.overview when widget.mobilePresentation:
+          final controller = ref.read(referenceShellProvider.notifier);
+          if (ref.read(referenceShellProvider).overviewVisible) {
+            controller.closeOverview();
+          } else {
+            controller.openOverview();
+          }
+        default:
+          break;
       }
     });
   }

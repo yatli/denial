@@ -130,7 +130,28 @@ final class BridgeEventsClient {
             DenialShellAction.screenshotCaptured,
           wire.ShellActionKind.LockScreenEditor =>
             DenialShellAction.lockScreenEditor,
+          wire.ShellActionKind.ToggleKeyboard =>
+            DenialShellAction.toggleKeyboard,
+          wire.ShellActionKind.KeyboardInput => DenialShellAction.keyboardInput,
         };
+        final keyboardInput =
+            payload.action == wire.ShellActionKind.KeyboardInput
+            ? switch (payload.keyboardInput) {
+                wire.KeyboardInputKind.Up => DenialShellKeyboardInput.up,
+                wire.KeyboardInputKind.Down => DenialShellKeyboardInput.down,
+                wire.KeyboardInputKind.Left => DenialShellKeyboardInput.left,
+                wire.KeyboardInputKind.Right => DenialShellKeyboardInput.right,
+                wire.KeyboardInputKind.Select =>
+                  DenialShellKeyboardInput.select,
+                wire.KeyboardInputKind.Backspace =>
+                  DenialShellKeyboardInput.backspace,
+                wire.KeyboardInputKind.Space => DenialShellKeyboardInput.space,
+                wire.KeyboardInputKind.Shift => DenialShellKeyboardInput.shift,
+                wire.KeyboardInputKind.Enter => DenialShellKeyboardInput.enter,
+                wire.KeyboardInputKind.Dismiss =>
+                  DenialShellKeyboardInput.dismiss,
+              }
+            : null;
         if (!_shellActions.isClosed) {
           _shellActions.add(
             DenialShellActionEvent(
@@ -145,6 +166,7 @@ final class BridgeEventsClient {
                       payload.workspaceId > 0
                   ? payload.workspaceId
                   : null,
+              keyboardInput: keyboardInput,
             ),
           );
         }
