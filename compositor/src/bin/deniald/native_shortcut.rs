@@ -2065,6 +2065,9 @@ enum WindowSwitcherRelease {
 pub(super) struct ShortcutEngine {
     bindings: Vec<CompiledShortcut>,
     available_plugin_actions: HashSet<String>,
+    /// The mobile shell has no desktop launcher plugin action: its Super tap
+    /// goes home through the shell's Applications action instead.
+    mobile_shell: bool,
     ctrl_keys: u8,
     alt_keys: u8,
     shift_keys: u8,
@@ -2089,6 +2092,7 @@ impl ShortcutEngine {
         Ok(Self {
             bindings: compile_shortcuts(file)?,
             available_plugin_actions: HashSet::new(),
+            mobile_shell: false,
             ctrl_keys: 0,
             alt_keys: 0,
             shift_keys: 0,
@@ -2105,14 +2109,27 @@ impl ShortcutEngine {
         self.available_plugin_actions = catalog.actions.iter().map(|a| a.id.clone()).collect();
     }
 
+    pub(super) fn set_mobile_shell(&mut self, mobile: bool) {
+        self.mobile_shell = mobile;
+    }
+
     fn target_available(&self, target: &ShortcutTarget) -> bool {
         match target {
+            ShortcutTarget::PluginAction { id }
+                if self.mobile_shell
+                    && id == crate::plugin_actions::LEGACY_LAUNCHER_ACTION =>
+            {
+                true
+            }
             ShortcutTarget::PluginAction { id } => self.available_plugin_actions.contains(id),
             ShortcutTarget::DenialAction {
                 action: ShortcutAction::OpenApplications,
-            } => self
-                .available_plugin_actions
-                .contains(crate::plugin_actions::LEGACY_LAUNCHER_ACTION),
+            } => {
+                self.mobile_shell
+                    || self
+                        .available_plugin_actions
+                        .contains(crate::plugin_actions::LEGACY_LAUNCHER_ACTION)
+            }
             _ => true,
         }
     }

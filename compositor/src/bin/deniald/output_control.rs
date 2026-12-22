@@ -635,8 +635,8 @@ pub(super) enum ShellControlCommand {
     KeyboardInput(super::wire::KeyboardInput),
 }
 
-/// What the shell reported about its on-screen keyboard: whether a software
-/// keyboard is visible, and the slide-in panel's height in logical pixels.
+/// What the shell reported about its on-screen keyboard: whether the
+/// slide-in keyboard panel is shown, and its height in logical pixels.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub(super) struct ShellKeyboardState {
     pub(super) visible: bool,

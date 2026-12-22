@@ -807,3 +807,23 @@ fn monitor_focus_actions_are_unbound_and_survive_an_app_holding_shortcuts() {
         assert!(!disposition.repeats_with_timer());
     }
 }
+
+#[test]
+fn mobile_shell_super_tap_uses_the_launcher_action_without_a_desktop_catalog() {
+    let mut engine = ShortcutEngine::from_file(&default_shortcut_file()).unwrap();
+    assert_eq!(engine.observe(KEY_LEFT_META, true), ShortcutDisposition::Consume);
+    // The desktop shell's launcher action is not in the catalog, so Super
+    // alone does nothing there.
+    assert_eq!(
+        engine.observe(KEY_LEFT_META, false),
+        ShortcutDisposition::Consume
+    );
+    engine.set_mobile_shell(true);
+    assert_eq!(engine.observe(KEY_LEFT_META, true), ShortcutDisposition::Consume);
+    assert_eq!(
+        engine.observe(KEY_LEFT_META, false),
+        ShortcutDisposition::PluginAction(
+            crate::plugin_actions::LEGACY_LAUNCHER_ACTION.into()
+        )
+    );
+}

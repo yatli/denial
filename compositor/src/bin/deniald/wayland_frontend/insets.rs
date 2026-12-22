@@ -413,12 +413,13 @@ impl WaylandFrontend {
         self.keyboard_insets.height > 0 || self.input_deck_output.is_some()
     }
 
-    /// What `shell.keyboard.state` reports: whether a software keyboard is
-    /// visible, and the height the slide-in panel last reported.
+    /// What `shell.keyboard.state` reports: whether the slide-in keyboard
+    /// panel is visible, and its last reported height in logical pixels.
     pub(crate) fn shell_keyboard_state(&self) -> crate::output_control::ShellKeyboardState {
+        let height = self.keyboard_insets.height;
         crate::output_control::ShellKeyboardState {
-            visible: self.software_keyboard_visible(),
-            height: self.keyboard_insets.height,
+            visible: height > 0,
+            height,
         }
     }
 

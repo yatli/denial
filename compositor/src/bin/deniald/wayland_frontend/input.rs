@@ -3753,7 +3753,20 @@ fn execute_shortcut_disposition_at(
             if state.secure_session_locked() {
                 return false;
             }
-            state.plugin_actions.queue(id, None)
+            // The mobile shell has no desktop launcher plugin action: its
+            // default Super binding still targets that action, so route it to
+            // the shell's Applications action (home) instead.
+            if state
+                .wayland
+                .as_ref()
+                .is_some_and(|frontend| frontend.mobile_without_desk())
+                && id == crate::plugin_actions::LEGACY_LAUNCHER_ACTION
+            {
+                state.queue_shell_action(super::super::wire::ShellAction::Applications, None);
+                true
+            } else {
+                state.plugin_actions.queue(id, None)
+            }
         }
         ShortcutDisposition::RequestApplications => {
             if state.secure_session_locked() {
@@ -3764,7 +3777,7 @@ fn execute_shortcut_disposition_at(
             if state
                 .wayland
                 .as_ref()
-                .is_some_and(|frontend| frontend.mobile_shell())
+                .is_some_and(|frontend| frontend.mobile_without_desk())
             {
                 state.queue_shell_action(super::super::wire::ShellAction::Applications, None);
                 true

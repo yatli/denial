@@ -1214,7 +1214,8 @@ pub(super) fn run_flutter_event_loop(
     let initial_runtime = &*flutter;
     let authentication = Some(initial_runtime.authentication());
     let clipboard = initial_runtime.clipboard();
-    let native_escape_shortcut = wayland.shortcuts.engine();
+    let mut native_escape_shortcut = wayland.shortcuts.engine();
+    native_escape_shortcut.set_mobile_shell(wayland.mobile_without_desk());
     let settings_path = wayland.settings.path().to_path_buf();
     let defaults_paths = wayland.settings.defaults_watch_paths();
     let initial_theme_snapshot = portal_ipc.as_ref().map(|publisher| publisher.snapshot());
