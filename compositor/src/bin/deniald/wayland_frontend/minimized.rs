@@ -484,6 +484,12 @@ impl WaylandFrontend {
         self.mobile_shell
     }
 
+    /// The mobile shell with no desk beside it: the desktop launcher plugin
+    /// action is absent there, so Applications goes home through the shell.
+    pub(crate) fn mobile_without_desk(&self) -> bool {
+        self.mobile_shell && !self.phone_with_desk()
+    }
+
     /// Whether any window is currently minimized or thawing and could therefore
     /// be frozen on mobile.
     pub(super) fn has_potentially_frozen_windows(&self) -> bool {
