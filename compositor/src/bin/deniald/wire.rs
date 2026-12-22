@@ -522,6 +522,41 @@ pub enum ShellAction {
     FocusDown,
     ScreenshotCaptured,
     LockScreenEditor,
+    ToggleKeyboard,
+    KeyboardInput(KeyboardInput),
+}
+
+/// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyboardInput {
+    Up,
+    Down,
+    Left,
+    Right,
+    Select,
+    Backspace,
+    Space,
+    Shift,
+    Enter,
+    Dismiss,
+}
+
+impl KeyboardInput {
+    fn wire(self) -> fb::KeyboardInputKind {
+        match self {
+            Self::Up => fb::KeyboardInputKind::Up,
+            Self::Down => fb::KeyboardInputKind::Down,
+            Self::Left => fb::KeyboardInputKind::Left,
+            Self::Right => fb::KeyboardInputKind::Right,
+            Self::Select => fb::KeyboardInputKind::Select,
+            Self::Backspace => fb::KeyboardInputKind::Backspace,
+            Self::Space => fb::KeyboardInputKind::Space,
+            Self::Shift => fb::KeyboardInputKind::Shift,
+            Self::Enter => fb::KeyboardInputKind::Enter,
+            Self::Dismiss => fb::KeyboardInputKind::Dismiss,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -561,6 +596,15 @@ impl ShellAction {
             Self::FocusDown => fb::ShellActionKind::FocusDown,
             Self::ScreenshotCaptured => fb::ShellActionKind::ScreenshotCaptured,
             Self::LockScreenEditor => fb::ShellActionKind::LockScreenEditor,
+            Self::ToggleKeyboard => fb::ShellActionKind::ToggleKeyboard,
+            Self::KeyboardInput(_) => fb::ShellActionKind::KeyboardInput,
+        }
+    }
+
+    fn wire_keyboard_input(self) -> fb::KeyboardInputKind {
+        match self {
+            Self::KeyboardInput(input) => input.wire(),
+            _ => fb::KeyboardInputKind::Up,
         }
     }
 }

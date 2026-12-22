@@ -631,6 +631,16 @@ pub(super) type ShellControlReply = Result<(), OutputControlFailure>;
 pub(super) enum ShellControlCommand {
     OpenWallpaper,
     EditLockScreen,
+    ToggleKeyboard,
+    KeyboardInput(super::wire::KeyboardInput),
+}
+
+/// What the shell reported about its on-screen keyboard: whether a software
+/// keyboard is visible, and the slide-in panel's height in logical pixels.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+pub(super) struct ShellKeyboardState {
+    pub(super) visible: bool,
+    pub(super) height: u32,
 }
 
 #[derive(Debug)]
@@ -848,6 +858,9 @@ pub(super) enum ControlEvent {
     /// `windows.get`: the windows, idle inhibitors and game window, built
     /// once on the main loop.
     Windows(mpsc::SyncSender<super::wayland_frontend::WindowsReport>),
+    /// `shell.keyboard.state`: what the shell last reported about its
+    /// on-screen keyboard, read on the main loop.
+    ShellKeyboard(mpsc::SyncSender<ShellKeyboardState>),
     /// Show the color tuning editor.
     OpenColorTuning,
     /// Show it again once the shell restarted for the desktop look.
@@ -868,6 +881,12 @@ struct RequestEnvelope {
     method: String,
     #[serde(default)]
     params: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeyboardInputParams {
+    input: super::wire::KeyboardInput,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2288,6 +2307,22 @@ fn handle_connection(
         "shell.lockScreen.edit" => {
             queue_shell_control(request.id, ShellControlCommand::EditLockScreen, events)
         }
+        "shell.keyboard.toggle" => {
+            queue_shell_control(request.id, ShellControlCommand::ToggleKeyboard, events)
+        }
+        "shell.keyboard.input" => {
+            match serde_json::from_value::<KeyboardInputParams>(request.params) {
+                Ok(params) => queue_shell_control(
+                    request.id,
+                    ShellControlCommand::KeyboardInput(params.input),
+                    events,
+                ),
+                Err(error) => {
+                    error_response(Some(request.id), "invalid_params", error.to_string())
+                }
+            }
+        }
+        "shell.keyboard.state" => shell_keyboard_state(request.id, events),
         "settings.document.get" => {
             queue_settings(request.id, SettingsControlCommand::ReadDocument, events)
         }
@@ -2957,6 +2992,38 @@ fn queue_shell_control(
     }
 }
 
+/// `shell.keyboard.state`: the on-screen keyboard's last reported height,
+/// read on the compositor loop.
+fn shell_keyboard_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
+    let (reply, result) = mpsc::sync_channel(1);
+    match events.try_send(ControlEvent::ShellKeyboard(reply)) {
+        Err(mpsc::TrySendError::Full(_)) => {
+            return error_response(Some(id), "busy", "the compositor control queue is full");
+        }
+        Err(mpsc::TrySendError::Disconnected(_)) => {
+            return error_response(
+                Some(id),
+                "unavailable",
+                "the compositor control queue is unavailable",
+            );
+        }
+        Ok(()) => {}
+    }
+    match result.recv_timeout(SHELL_COMMAND_TIMEOUT) {
+        Ok(state) => success_response(id, state),
+        Err(mpsc::RecvTimeoutError::Timeout) => error_response(
+            Some(id),
+            "timeout",
+            "the compositor did not read its keyboard state in time",
+        ),
+        Err(mpsc::RecvTimeoutError::Disconnected) => error_response(
+            Some(id),
+            "unavailable",
+            "the compositor stopped before reading its keyboard state",
+        ),
+    }
+}
+
 /// How long `windows.get` waits for the CPU hints to name the game's floors.
 const GAME_REPORT_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -3386,6 +3453,29 @@ mod shortcut_recording_tests {
                 .snapshot()
                 .document
                 .contains("\"alwaysOnBrightnessSupported\":true")
+        );
+    }
+}
+
+#[cfg(test)]
+mod keyboard_input_tests {
+    use super::KeyboardInputParams;
+    use crate::wire::KeyboardInput;
+
+    #[test]
+    fn keyboard_input_params_name_one_known_input() {
+        let parsed: KeyboardInputParams =
+            serde_json::from_value(serde_json::json!({"input": "left"})).unwrap();
+        assert_eq!(parsed.input, KeyboardInput::Left);
+        assert!(
+            serde_json::from_value::<KeyboardInputParams>(serde_json::json!({"input": "bogus"}))
+                .is_err()
+        );
+        assert!(
+            serde_json::from_value::<KeyboardInputParams>(
+                serde_json::json!({"input": "up", "extra": 1})
+            )
+            .is_err()
         );
     }
 }

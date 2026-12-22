@@ -3309,3 +3309,52 @@ fn mobile_split_requests_and_divider_snapshots_round_trip() {
     assert!(cleared_snap.split_dividers_included());
     assert_eq!(cleared_snap.split_dividers().unwrap().len(), 0);
 }
+
+#[test]
+fn keyboard_shell_actions_encode_their_kind_and_input() {
+    let mut bridge = bridge();
+    for (action, kind, input) in [
+        (
+            ShellAction::ToggleKeyboard,
+            fb::ShellActionKind::ToggleKeyboard,
+            fb::KeyboardInputKind::Up,
+        ),
+        (
+            ShellAction::KeyboardInput(KeyboardInput::Select),
+            fb::ShellActionKind::KeyboardInput,
+            fb::KeyboardInputKind::Select,
+        ),
+        (
+            ShellAction::KeyboardInput(KeyboardInput::Dismiss),
+            fb::ShellActionKind::KeyboardInput,
+            fb::KeyboardInputKind::Dismiss,
+        ),
+    ] {
+        let bytes = bridge.encode_shell_action(action, None, None).unwrap();
+        let envelope = fb::root_as_envelope(bytes).unwrap();
+        assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
+        let payload = envelope.payload_as_shell_action().unwrap();
+        assert_eq!(payload.action(), kind);
+        assert_eq!(payload.keyboard_input(), input);
+    }
+}
+
+#[test]
+fn keyboard_input_names_match_the_control_schema() {
+    for (name, input) in [
+        ("up", KeyboardInput::Up),
+        ("down", KeyboardInput::Down),
+        ("left", KeyboardInput::Left),
+        ("right", KeyboardInput::Right),
+        ("select", KeyboardInput::Select),
+        ("backspace", KeyboardInput::Backspace),
+        ("space", KeyboardInput::Space),
+        ("shift", KeyboardInput::Shift),
+        ("enter", KeyboardInput::Enter),
+        ("dismiss", KeyboardInput::Dismiss),
+    ] {
+        let parsed: KeyboardInput = serde_json::from_value(serde_json::json!(name)).unwrap();
+        assert_eq!(parsed, input);
+    }
+    assert!(serde_json::from_value::<KeyboardInput>(serde_json::json!("bogus")).is_err());
+}
