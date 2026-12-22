@@ -154,7 +154,25 @@ enum ShellActionKind : ubyte {
   // A full-screen screenshot was just captured; the shell may show it.
   ScreenshotCaptured = 18,
   // Settings asked for the tablet lock screen editor.
-  LockScreenEditor = 19
+  LockScreenEditor = 19,
+  // Toggle the shell's on-screen keyboard, with or without a focused editor.
+  ToggleKeyboard = 20,
+  // An input for the visible off-screen keyboard, carrying a KeyboardInputKind.
+  KeyboardInput = 21
+}
+
+// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
+enum KeyboardInputKind : ubyte {
+  Up = 0,
+  Down = 1,
+  Left = 2,
+  Right = 3,
+  Select = 4,
+  Backspace = 5,
+  Space = 6,
+  Shift = 7,
+  Enter = 8,
+  Dismiss = 9
 }
 
 enum KeyboardCommandKind : ubyte {
@@ -751,6 +769,8 @@ table ShellAction {
   texture_id:long;
   // WorkspaceChanged only. One-based and scoped by monitor_id.
   workspace_id:uint = 1;
+  // KeyboardInput only.
+  keyboard_input:KeyboardInputKind = Up;
 }
 
 // Rust-authoritative software cursor state. Flutter cursor intents and

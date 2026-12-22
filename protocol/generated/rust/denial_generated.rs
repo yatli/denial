@@ -1015,10 +1015,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 19;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 21;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 20] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 22] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -1039,6 +1039,8 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 20] = [
   ShellActionKind::FocusDown,
   ShellActionKind::ScreenshotCaptured,
   ShellActionKind::LockScreenEditor,
+  ShellActionKind::ToggleKeyboard,
+  ShellActionKind::KeyboardInput,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1066,9 +1068,11 @@ impl ShellActionKind {
   pub const FocusDown: Self = Self(17);
   pub const ScreenshotCaptured: Self = Self(18);
   pub const LockScreenEditor: Self = Self(19);
+  pub const ToggleKeyboard: Self = Self(20);
+  pub const KeyboardInput: Self = Self(21);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 19;
+  pub const ENUM_MAX: u8 = 21;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -1090,6 +1094,8 @@ impl ShellActionKind {
     Self::FocusDown,
     Self::ScreenshotCaptured,
     Self::LockScreenEditor,
+    Self::ToggleKeyboard,
+    Self::KeyboardInput,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -1114,6 +1120,8 @@ impl ShellActionKind {
       Self::FocusDown => Some("FocusDown"),
       Self::ScreenshotCaptured => Some("ScreenshotCaptured"),
       Self::LockScreenEditor => Some("LockScreenEditor"),
+      Self::ToggleKeyboard => Some("ToggleKeyboard"),
+      Self::KeyboardInput => Some("KeyboardInput"),
       _ => None,
     }
   }
@@ -1169,6 +1177,123 @@ impl<'a> flatbuffers::Verifiable for ShellActionKind {
 }
 
 impl flatbuffers::SimpleToVerifyInSlice for ShellActionKind {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_KEYBOARD_INPUT_KIND: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_KEYBOARD_INPUT_KIND: u8 = 9;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_KEYBOARD_INPUT_KIND: [KeyboardInputKind; 10] = [
+  KeyboardInputKind::Up,
+  KeyboardInputKind::Down,
+  KeyboardInputKind::Left,
+  KeyboardInputKind::Right,
+  KeyboardInputKind::Select,
+  KeyboardInputKind::Backspace,
+  KeyboardInputKind::Space,
+  KeyboardInputKind::Shift,
+  KeyboardInputKind::Enter,
+  KeyboardInputKind::Dismiss,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct KeyboardInputKind(pub u8);
+#[allow(non_upper_case_globals)]
+impl KeyboardInputKind {
+  pub const Up: Self = Self(0);
+  pub const Down: Self = Self(1);
+  pub const Left: Self = Self(2);
+  pub const Right: Self = Self(3);
+  pub const Select: Self = Self(4);
+  pub const Backspace: Self = Self(5);
+  pub const Space: Self = Self(6);
+  pub const Shift: Self = Self(7);
+  pub const Enter: Self = Self(8);
+  pub const Dismiss: Self = Self(9);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 9;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Up,
+    Self::Down,
+    Self::Left,
+    Self::Right,
+    Self::Select,
+    Self::Backspace,
+    Self::Space,
+    Self::Shift,
+    Self::Enter,
+    Self::Dismiss,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Up => Some("Up"),
+      Self::Down => Some("Down"),
+      Self::Left => Some("Left"),
+      Self::Right => Some("Right"),
+      Self::Select => Some("Select"),
+      Self::Backspace => Some("Backspace"),
+      Self::Space => Some("Space"),
+      Self::Shift => Some("Shift"),
+      Self::Enter => Some("Enter"),
+      Self::Dismiss => Some("Dismiss"),
+      _ => None,
+    }
+  }
+}
+impl core::fmt::Debug for KeyboardInputKind {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> flatbuffers::Follow<'a> for KeyboardInputKind {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl flatbuffers::Push for KeyboardInputKind {
+    type Output = KeyboardInputKind;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { flatbuffers::emplace_scalar::<u8>(dst, self.0); }
+    }
+}
+
+impl flatbuffers::EndianScalar for KeyboardInputKind {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> flatbuffers::Verifiable for KeyboardInputKind {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl flatbuffers::SimpleToVerifyInSlice for KeyboardInputKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_KEYBOARD_COMMAND_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
@@ -8666,6 +8791,7 @@ impl<'a> ShellAction<'a> {
   pub const VT_HAS_MONITOR_ID: flatbuffers::VOffsetT = 8;
   pub const VT_TEXTURE_ID: flatbuffers::VOffsetT = 10;
   pub const VT_WORKSPACE_ID: flatbuffers::VOffsetT = 12;
+  pub const VT_KEYBOARD_INPUT: flatbuffers::VOffsetT = 14;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8680,6 +8806,7 @@ impl<'a> ShellAction<'a> {
     builder.add_texture_id(args.texture_id);
     builder.add_monitor_id(args.monitor_id);
     builder.add_workspace_id(args.workspace_id);
+    builder.add_keyboard_input(args.keyboard_input);
     builder.add_has_monitor_id(args.has_monitor_id);
     builder.add_action(args.action);
     builder.finish()
@@ -8721,6 +8848,13 @@ impl<'a> ShellAction<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u32>(ShellAction::VT_WORKSPACE_ID, Some(1)).unwrap()}
   }
+  #[inline]
+  pub fn keyboard_input(&self) -> KeyboardInputKind {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<KeyboardInputKind>(ShellAction::VT_KEYBOARD_INPUT, Some(KeyboardInputKind::Up)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for ShellAction<'_> {
@@ -8735,6 +8869,7 @@ impl flatbuffers::Verifiable for ShellAction<'_> {
      .visit_field::<bool>("has_monitor_id", Self::VT_HAS_MONITOR_ID, false)?
      .visit_field::<i64>("texture_id", Self::VT_TEXTURE_ID, false)?
      .visit_field::<u32>("workspace_id", Self::VT_WORKSPACE_ID, false)?
+     .visit_field::<KeyboardInputKind>("keyboard_input", Self::VT_KEYBOARD_INPUT, false)?
      .finish();
     Ok(())
   }
@@ -8745,6 +8880,7 @@ pub struct ShellActionArgs {
     pub has_monitor_id: bool,
     pub texture_id: i64,
     pub workspace_id: u32,
+    pub keyboard_input: KeyboardInputKind,
 }
 impl<'a> Default for ShellActionArgs {
   #[inline]
@@ -8755,6 +8891,7 @@ impl<'a> Default for ShellActionArgs {
       has_monitor_id: false,
       texture_id: 0,
       workspace_id: 1,
+      keyboard_input: KeyboardInputKind::Up,
     }
   }
 }
@@ -8785,6 +8922,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellActionBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<u32>(ShellAction::VT_WORKSPACE_ID, workspace_id, 1);
   }
   #[inline]
+  pub fn add_keyboard_input(&mut self, keyboard_input: KeyboardInputKind) {
+    self.fbb_.push_slot::<KeyboardInputKind>(ShellAction::VT_KEYBOARD_INPUT, keyboard_input, KeyboardInputKind::Up);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ShellActionBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ShellActionBuilder {
@@ -8807,6 +8948,7 @@ impl core::fmt::Debug for ShellAction<'_> {
       ds.field("has_monitor_id", &self.has_monitor_id());
       ds.field("texture_id", &self.texture_id());
       ds.field("workspace_id", &self.workspace_id());
+      ds.field("keyboard_input", &self.keyboard_input());
       ds.finish()
   }
 }

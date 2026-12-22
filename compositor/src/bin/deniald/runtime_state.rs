@@ -286,10 +286,24 @@ impl RuntimeState {
                         ShellControlCommand::EditLockScreen => {
                             self.queue_shell_action(wire::ShellAction::LockScreenEditor, None)
                         }
+                        ShellControlCommand::ToggleKeyboard => {
+                            self.queue_shell_action(wire::ShellAction::ToggleKeyboard, None)
+                        }
+                        ShellControlCommand::KeyboardInput(input) => {
+                            self.queue_shell_action(wire::ShellAction::KeyboardInput(input), None)
+                        }
                     }
                     Ok(())
                 };
                 request.reply(result);
+            }
+            ControlEvent::ShellKeyboard(reply) => {
+                let state = self
+                    .wayland
+                    .as_ref()
+                    .map(wayland_frontend::WaylandFrontend::shell_keyboard_state)
+                    .unwrap_or_default();
+                let _ = reply.try_send(state);
             }
         }
     }

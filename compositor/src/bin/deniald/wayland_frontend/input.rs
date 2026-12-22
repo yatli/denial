@@ -3445,9 +3445,20 @@ fn execute_shortcut_disposition_at(
             if state.secure_session_locked() {
                 return false;
             }
-            state
-                .plugin_actions
-                .queue(crate::plugin_actions::LEGACY_LAUNCHER_ACTION.into(), None)
+            // The mobile shell has no dashboard or launcher plugin action:
+            // its Applications action goes home, as the bottom gesture does.
+            if state
+                .wayland
+                .as_ref()
+                .is_some_and(|frontend| frontend.mobile_shell())
+            {
+                state.queue_shell_action(super::super::wire::ShellAction::Applications, None);
+                true
+            } else {
+                state
+                    .plugin_actions
+                    .queue(crate::plugin_actions::LEGACY_LAUNCHER_ACTION.into(), None)
+            }
         }
         ShortcutDisposition::RequestDashboard => {
             state.queue_shell_action(super::super::wire::ShellAction::Dashboard, None);
