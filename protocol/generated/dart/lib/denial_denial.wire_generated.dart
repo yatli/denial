@@ -435,7 +435,9 @@ enum ShellActionKind {
   FocusUp(16),
   FocusDown(17),
   ScreenshotCaptured(18),
-  LockScreenEditor(19);
+  LockScreenEditor(19),
+  ToggleKeyboard(20),
+  KeyboardInput(21);
 
   final int value;
   const ShellActionKind(this.value);
@@ -462,6 +464,8 @@ enum ShellActionKind {
       case 17: return ShellActionKind.FocusDown;
       case 18: return ShellActionKind.ScreenshotCaptured;
       case 19: return ShellActionKind.LockScreenEditor;
+      case 20: return ShellActionKind.ToggleKeyboard;
+      case 21: return ShellActionKind.KeyboardInput;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -470,7 +474,7 @@ enum ShellActionKind {
       value == null ? null : ShellActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 19;
+  static const int maxValue = 21;
   static const fb.Reader<ShellActionKind> reader = _ShellActionKindReader();
 }
 
@@ -483,6 +487,56 @@ class _ShellActionKindReader extends fb.Reader<ShellActionKind> {
   @override
   ShellActionKind read(fb.BufferContext bc, int offset) =>
       ShellActionKind.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
+enum KeyboardInputKind {
+  Up(0),
+  Down(1),
+  Left(2),
+  Right(3),
+  Select(4),
+  Backspace(5),
+  Space(6),
+  Shift(7),
+  Enter(8),
+  Dismiss(9);
+
+  final int value;
+  const KeyboardInputKind(this.value);
+
+  factory KeyboardInputKind.fromValue(int value) {
+    switch (value) {
+      case 0: return KeyboardInputKind.Up;
+      case 1: return KeyboardInputKind.Down;
+      case 2: return KeyboardInputKind.Left;
+      case 3: return KeyboardInputKind.Right;
+      case 4: return KeyboardInputKind.Select;
+      case 5: return KeyboardInputKind.Backspace;
+      case 6: return KeyboardInputKind.Space;
+      case 7: return KeyboardInputKind.Shift;
+      case 8: return KeyboardInputKind.Enter;
+      case 9: return KeyboardInputKind.Dismiss;
+      default: throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static KeyboardInputKind? _createOrNull(int? value) =>
+      value == null ? null : KeyboardInputKind.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 9;
+  static const fb.Reader<KeyboardInputKind> reader = _KeyboardInputKindReader();
+}
+
+class _KeyboardInputKindReader extends fb.Reader<KeyboardInputKind> {
+  const _KeyboardInputKindReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  KeyboardInputKind read(fb.BufferContext bc, int offset) =>
+      KeyboardInputKind.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
 enum KeyboardCommandKind {
@@ -4424,10 +4478,11 @@ class ShellAction {
   bool get hasMonitorId => const fb.BoolReader().vTableGet(_bc, _bcOffset, 8, false);
   int get textureId => const fb.Int64Reader().vTableGet(_bc, _bcOffset, 10, 0);
   int get workspaceId => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 12, 1);
+  KeyboardInputKind get keyboardInput => KeyboardInputKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 14, 0));
 
   @override
   String toString() {
-    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}}';
+    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, keyboardInput: ${keyboardInput}}';
   }
 }
 
@@ -4445,7 +4500,7 @@ class ShellActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(6);
   }
 
   int addAction(ShellActionKind? action) {
@@ -4468,6 +4523,10 @@ class ShellActionBuilder {
     fbBuilder.addUint32(4, workspaceId);
     return fbBuilder.offset;
   }
+  int addKeyboardInput(KeyboardInputKind? keyboardInput) {
+    fbBuilder.addUint8(5, keyboardInput?.value);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -4480,6 +4539,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
   final bool? _hasMonitorId;
   final int? _textureId;
   final int? _workspaceId;
+  final KeyboardInputKind? _keyboardInput;
 
   ShellActionObjectBuilder({
     ShellActionKind? action,
@@ -4487,22 +4547,25 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     bool? hasMonitorId,
     int? textureId,
     int? workspaceId,
+    KeyboardInputKind? keyboardInput,
   })
       : _action = action,
         _monitorId = monitorId,
         _hasMonitorId = hasMonitorId,
         _textureId = textureId,
-        _workspaceId = workspaceId;
+        _workspaceId = workspaceId,
+        _keyboardInput = keyboardInput;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(6);
     fbBuilder.addUint8(0, _action?.value);
     fbBuilder.addInt64(1, _monitorId);
     fbBuilder.addBool(2, _hasMonitorId);
     fbBuilder.addInt64(3, _textureId);
     fbBuilder.addUint32(4, _workspaceId);
+    fbBuilder.addUint8(5, _keyboardInput?.value);
     return fbBuilder.endTable();
   }
 

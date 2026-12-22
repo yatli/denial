@@ -171,6 +171,9 @@ enum Command {
     },
     UiAutoReload(bool),
     UiVmService,
+    KeyboardState,
+    KeyboardToggle,
+    KeyboardInput(String),
 }
 
 impl Options {
@@ -330,6 +333,17 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
             expected_mode: Some("custom_optimized"),
         }),
         ["ui", "vm-service"] | ["ui", "uri"] => Ok(Command::UiVmService),
+        ["keyboard"] | ["keyboard", "state"] | ["keyboard", "status"] => {
+            Ok(Command::KeyboardState)
+        }
+        ["keyboard", "toggle"] => Ok(Command::KeyboardToggle),
+        ["keyboard", "input", value] => match *value {
+            name @ ("up" | "down" | "left" | "right" | "select" | "backspace" | "space"
+            | "shift" | "enter" | "dismiss") => Ok(Command::KeyboardInput(name.to_owned())),
+            other => Err(CliError::usage(format!(
+                "unknown keyboard input {other:?}; expected up, down, left, right, select, backspace, space, shift, enter or dismiss"
+            ))),
+        },
         _ => Err(CliError::usage(format!(
             "unknown command {}",
             words.join(" ")
@@ -499,6 +513,27 @@ fn execute(client: &mut ControlClient, options: &Options) -> Result<(), CliError
                 print_json(&response.result)?;
             } else {
                 print_color_correction(&response.result);
+            }
+        }
+        Command::KeyboardState => {
+            let response = client.request("shell.keyboard.state", Value::Null)?;
+            if options.json {
+                print_json(&response.result)?;
+            } else {
+                let visible = response.result["visible"].as_bool().unwrap_or(false);
+                println!("keyboard: {}", if visible { "shown" } else { "hidden" });
+            }
+        }
+        Command::KeyboardToggle => {
+            let response = client.request("shell.keyboard.toggle", Value::Null)?;
+            if options.json {
+                print_json(&response.result)?;
+            }
+        }
+        Command::KeyboardInput(input) => {
+            let response = client.request("shell.keyboard.input", json!({"input": input}))?;
+            if options.json {
+                print_json(&response.result)?;
             }
         }
         Command::UiStatus => {
@@ -1976,6 +2011,11 @@ Commands:
   color app APP_ID lut load FILE Grade one app's windows with a .cube LUT
   color app APP_ID lut clear     Remove an app's LUT
   color tune                     Open the color tuning editor
+  keyboard [state]               Show whether the shell software keyboard is visible
+  keyboard toggle                Show or hide the shell software keyboard
+  keyboard input INPUT           Send one input to the visible software keyboard:
+                                 up, down, left, right, select, backspace, space,
+                                 shift, enter or dismiss
   ui status                      Show detailed Flutter runtime state
   ui setup [PATH]                Create, prepare and start an editable Denial UI
   ui workspace PATH              Select a Flutter source workspace
@@ -2028,5 +2068,24 @@ mod windows_command_tests {
             parse(&["windows"]).command,
             Command::Windows(false)
         ));
+    }
+
+    #[test]
+    fn keyboard_commands_parse_their_inputs() {
+        assert!(matches!(
+            parse(&["keyboard"]).command,
+            Command::KeyboardState
+        ));
+        assert!(matches!(
+            parse(&["keyboard", "toggle"]).command,
+            Command::KeyboardToggle
+        ));
+        assert!(matches!(
+            parse(&["keyboard", "input", "left"]).command,
+            Command::KeyboardInput(input) if input == "left"
+        ));
+        assert!(
+            Options::parse(["keyboard", "input", "bogus"].map(OsString::from)).is_err()
+        );
     }
 }

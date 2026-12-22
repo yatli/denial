@@ -327,6 +327,36 @@ The phone Settings app opens the tablet lock screen editor the same way:
 The mobile shell shows the editor over everything and writes the result to the
 settings document's `lockScreen` section; the desktop shell ignores it.
 
+## Software keyboard
+
+A keyboard shortcut, a gamepad daemon, or another control client can show and
+hide the shell's slide-in software keyboard without a focused text editor:
+
+| Method | Parameters | Result or effect |
+| --- | --- | --- |
+| `shell.keyboard.toggle` | none | Toggle the shell software keyboard; showing it needs no focused editor, hiding it is a user dismissal |
+| `shell.keyboard.state` | none | `{"visible":bool,"height":uint}`: whether a software keyboard is visible and the slide-in panel's last reported logical height |
+| `shell.keyboard.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"backspace"\|"space"\|"shift"\|"enter"\|"dismiss"}` | Deliver one gamepad or keyboard input to the visible software keyboard |
+
+`shell.keyboard.toggle` and `shell.keyboard.input` queue a shell action; a
+successful response means the compositor queued it, not that the shell has
+rendered the result yet. The state is the panel height the shell reported
+through its keyboard-panel motion command, so it settles after the shell
+animates the panel.
+
+`up`, `down`, `left`, and `right` move the keyboard highlight between keys;
+`select` presses the highlighted key; `backspace`, `space`, `shift`, and
+`enter` act as those keys do; `dismiss` hides the keyboard. Inputs sent while
+no keyboard is visible are ignored. These commands are rejected while the
+secure session is locked, like the other shell commands.
+
+```sh
+denialctl keyboard            # shown or hidden
+denialctl keyboard toggle
+denialctl keyboard input right
+denialctl keyboard input select
+```
+
 ## Audio and brightness
 
 System controls remain owned by Denial's persistent native PulseAudio and
