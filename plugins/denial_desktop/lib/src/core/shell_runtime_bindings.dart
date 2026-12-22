@@ -134,14 +134,17 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           ref.read(referenceShellProvider.notifier).toggleEdgePanel();
         case DenialShellAction.keyboardInput:
           final input = event.keyboardInput;
-          if (input == DenialShellKeyboardInput.dismiss) {
-            ref.read(referenceShellProvider.notifier).dismissEdgePanel();
-          } else if (input != null) {
+          if (input != null) {
             ref.read(shellOskInputProvider).send(input);
+            if (input == DenialShellKeyboardInput.dismiss) {
+              ref.read(referenceShellProvider.notifier).dismissEdgePanel();
+            }
           }
-        case DenialShellAction.applications when widget.mobilePresentation:
+        case DenialShellAction.applications
+            when widget.mobilePresentation && !widget.deskBeside:
           ref.read(referenceShellProvider.notifier).goHome();
-        case DenialShellAction.overview when widget.mobilePresentation:
+        case DenialShellAction.overview
+            when widget.mobilePresentation && !widget.deskBeside:
           final controller = ref.read(referenceShellProvider.notifier);
           if (ref.read(referenceShellProvider).overviewVisible) {
             controller.closeOverview();
