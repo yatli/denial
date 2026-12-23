@@ -728,6 +728,11 @@ class DenialBridge {
   void reportKeyboardPanelMotion(int height, Duration duration) =>
       _input.reportKeyboardPanelMotion(height, duration);
 
+  /// Tells the compositor how many candidates the keyboard's strip offers and
+  /// which one is highlighted (-1 when none is highlighted).
+  void reportKeyboardCandidates(int count, int index) =>
+      _input.reportKeyboardCandidates(count, index);
+
   void pressKeyboardKey(String key) => _input.pressKeyboardKey(key);
 
   void releaseKeyboardKey(String key) => _input.releaseKeyboardKey(key);

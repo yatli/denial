@@ -312,8 +312,8 @@ hide the shell's slide-in software keyboard without a focused text editor:
 | Method | Parameters | Result or effect |
 | --- | --- | --- |
 | `shell.keyboard.toggle` | none | Toggle the shell software keyboard; showing it needs no focused editor, hiding it is a user dismissal |
-| `shell.keyboard.state` | none | `{"visible":bool,"height":uint}`: whether the slide-in keyboard panel is shown (height nonzero) and its last reported logical height |
-| `shell.keyboard.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"backspace"\|"space"\|"shift"\|"enter"\|"dismiss"}` | Deliver one gamepad or keyboard input to the visible software keyboard |
+| `shell.keyboard.state` | none | `{"visible":bool,"height":uint,"candidates":bool,"candidate_index":int}`: whether the slide-in keyboard panel is shown (height nonzero), its last reported logical height, whether its candidate strip offers candidates, and the highlighted candidate index (`-1` when none is highlighted) |
+| `shell.keyboard.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"backspace"\|"space"\|"shift"\|"enter"\|"dismiss"\|"candidate_prev"\|"candidate_next"}` | Deliver one gamepad or keyboard input to the visible software keyboard |
 
 `shell.keyboard.toggle` and `shell.keyboard.input` queue a shell action; a
 successful response means the compositor queued it, not that the shell has
@@ -321,10 +321,22 @@ rendered the result yet. The state is the panel height the shell reported
 through its keyboard-panel motion command, so it settles after the shell
 animates the panel.
 
-`up`, `down`, `left`, and `right` move the keyboard highlight between keys;
-`select` presses the highlighted key; `backspace`, `space`, `shift`, and
-`enter` act as those keys do; `dismiss` hides the keyboard. Inputs sent while
-no keyboard is visible are ignored. `shell.keyboard.toggle` and
+`up`, `down`, `left`, and `right` move the keyboard highlight between keys,
+wrapping from an edge to the opposite edge (leftmost to rightmost in the row,
+top to bottom in the column); `select` presses the highlighted key;
+`backspace`, `shift`, and `enter` act as those keys do; `dismiss` hides the
+keyboard.
+
+The candidate strip above the keys offers candidates: an input method's while
+it composes, otherwise the word suggestions. `candidate_prev` and
+`candidate_next` move the candidate highlight by one, wrapping around; with
+nothing highlighted the first candidate is the implicit current one. `space`
+commits the highlighted candidate, or the first candidate when none is
+highlighted, while the strip has candidates; otherwise it types a space. The
+strip reports its count and highlighted index, so the state returns
+`candidates: true` while it has any and `candidate_index` set to the
+highlighted index (`-1` when none is highlighted). Inputs sent while no
+keyboard is visible are ignored. `shell.keyboard.toggle` and
 `shell.keyboard.input` are rejected while the secure session is locked, like
 the other shell commands; `shell.keyboard.state` is a read and stays
 available. The state covers the slide-in panel, not the desktop input deck.

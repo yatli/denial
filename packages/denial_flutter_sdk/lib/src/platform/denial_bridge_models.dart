@@ -47,6 +47,8 @@ enum DenialShellKeyboardInput {
   shift,
   enter,
   dismiss,
+  candidatePrev,
+  candidateNext,
 }
 
 class DenialShellActionEvent {

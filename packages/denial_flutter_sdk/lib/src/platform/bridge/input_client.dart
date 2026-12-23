@@ -123,6 +123,10 @@ final class BridgeInputClient {
     );
   }
 
+  void reportKeyboardCandidates(int count, int index) {
+    _context.sendWire(_context.codec.encodeKeyboardCandidates(count, index));
+  }
+
   void pressKeyboardKey(String key) {
     if (key.isEmpty) {
       return;

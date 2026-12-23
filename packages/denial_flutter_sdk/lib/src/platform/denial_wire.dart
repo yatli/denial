@@ -1140,6 +1140,17 @@ class DenialWireCodec {
     );
   }
 
+  Uint8List encodeKeyboardCandidates(int count, int index) {
+    return _encodeEnvelope(
+      generated.PayloadTypeId.KeyboardCommand,
+      generated.KeyboardCommandObjectBuilder(
+        kind: generated.KeyboardCommandKind.Candidates,
+        candidateCount: count,
+        candidateIndex: index,
+      ),
+    );
+  }
+
   Uint8List encodeKeyboardKey(
     String key, {
     bool ctrl = false,

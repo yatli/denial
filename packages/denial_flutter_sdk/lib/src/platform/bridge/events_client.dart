@@ -150,6 +150,10 @@ final class BridgeEventsClient {
                 wire.KeyboardInputKind.Enter => DenialShellKeyboardInput.enter,
                 wire.KeyboardInputKind.Dismiss =>
                   DenialShellKeyboardInput.dismiss,
+                wire.KeyboardInputKind.CandidatePrev =>
+                  DenialShellKeyboardInput.candidatePrev,
+                wire.KeyboardInputKind.CandidateNext =>
+                  DenialShellKeyboardInput.candidateNext,
               }
             : null;
         if (!_shellActions.isClosed) {

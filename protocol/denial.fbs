@@ -172,7 +172,11 @@ enum KeyboardInputKind : ubyte {
   Space = 6,
   Shift = 7,
   Enter = 8,
-  Dismiss = 9
+  Dismiss = 9,
+  // Highlight the previous candidate in the strip, wrapping around.
+  CandidatePrev = 10,
+  // Highlight the next candidate in the strip, wrapping around.
+  CandidateNext = 11
 }
 
 enum KeyboardCommandKind : ubyte {
@@ -195,7 +199,10 @@ enum KeyboardCommandKind : ubyte {
   // Pastes the active clipboard contents into the focused editor or client.
   Paste = 8,
   // Selects all text in the focused editor or client.
-  SelectAll = 9
+  SelectAll = 9,
+  // The shell's candidate strip changed: candidate_count candidates are
+  // shown and candidate_index is highlighted (-1 when none is).
+  Candidates = 10
 }
 
 enum SettingsRequestKind : ubyte {
@@ -873,6 +880,10 @@ table KeyboardCommand {
   panel_duration_ms:uint;
   // Replace only: the text that `text` replaces.
   replaced:string;
+  // Candidates only: how many candidates the strip offers, and the index
+  // of the highlighted one (-1 when none is highlighted).
+  candidate_count:uint;
+  candidate_index:int = -1;
 }
 
 // The word the software keyboard is typing, for suggestions. touch_x and

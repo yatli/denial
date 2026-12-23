@@ -339,9 +339,11 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
         ["keyboard", "toggle"] => Ok(Command::KeyboardToggle),
         ["keyboard", "input", value] => match *value {
             name @ ("up" | "down" | "left" | "right" | "select" | "backspace" | "space"
-            | "shift" | "enter" | "dismiss") => Ok(Command::KeyboardInput(name.to_owned())),
+            | "shift" | "enter" | "dismiss" | "candidate_prev" | "candidate_next") => {
+                Ok(Command::KeyboardInput(name.to_owned()))
+            }
             other => Err(CliError::usage(format!(
-                "unknown keyboard input {other:?}; expected up, down, left, right, select, backspace, space, shift, enter or dismiss"
+                "unknown keyboard input {other:?}; expected up, down, left, right, select, backspace, space, shift, enter, dismiss, candidate_prev or candidate_next"
             ))),
         },
         _ => Err(CliError::usage(format!(
@@ -2015,7 +2017,7 @@ Commands:
   keyboard toggle                Show or hide the shell software keyboard
   keyboard input INPUT           Send one input to the visible software keyboard:
                                  up, down, left, right, select, backspace, space,
-                                 shift, enter or dismiss
+                                 shift, enter, dismiss, candidate_prev or candidate_next
   ui status                      Show detailed Flutter runtime state
   ui setup [PATH]                Create, prepare and start an editable Denial UI
   ui workspace PATH              Select a Flutter source workspace
@@ -2083,6 +2085,10 @@ mod windows_command_tests {
         assert!(matches!(
             parse(&["keyboard", "input", "left"]).command,
             Command::KeyboardInput(input) if input == "left"
+        ));
+        assert!(matches!(
+            parse(&["keyboard", "input", "candidate_next"]).command,
+            Command::KeyboardInput(input) if input == "candidate_next"
         ));
         assert!(
             Options::parse(["keyboard", "input", "bogus"].map(OsString::from)).is_err()
