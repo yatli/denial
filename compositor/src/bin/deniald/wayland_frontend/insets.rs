@@ -133,13 +133,28 @@ pub(super) fn self_managed(surface: &WlSurface) -> bool {
 }
 
 /// Surfaces laid out around the on-screen keyboard instead of being lifted
-/// by the shell, the keyboard height the shell last reported, and the phone
-/// window resized to the space above it (`osk.resizeApps`).
-#[derive(Debug, Default)]
+/// by the shell, the keyboard height the shell last reported, the candidate
+/// strip it last reported, and the phone window resized to the space above it
+/// (`osk.resizeApps`).
+#[derive(Debug)]
 pub(super) struct KeyboardInsets {
     objects: Vec<KeyboardInset>,
     pub(super) height: u32,
     resized: Option<WlSurface>,
+    candidates: u32,
+    candidate_index: i32,
+}
+
+impl Default for KeyboardInsets {
+    fn default() -> Self {
+        Self {
+            objects: Vec::new(),
+            height: 0,
+            resized: None,
+            candidates: 0,
+            candidate_index: -1,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -414,13 +429,30 @@ impl WaylandFrontend {
     }
 
     /// What `shell.keyboard.state` reports: whether the slide-in keyboard
-    /// panel is visible, and its last reported height in logical pixels.
+    /// panel is visible, its last reported height in logical pixels, and the
+    /// candidate strip it last reported.
     pub(crate) fn shell_keyboard_state(&self) -> crate::output_control::ShellKeyboardState {
         let height = self.keyboard_insets.height;
+        let shown = height > 0;
+        let count = if shown { self.keyboard_insets.candidates } else { 0 };
+        let candidate_index = if count > 0 {
+            self.keyboard_insets.candidate_index
+        } else {
+            -1
+        };
         crate::output_control::ShellKeyboardState {
-            visible: height > 0,
+            visible: shown,
             height,
+            candidates: count > 0,
+            candidate_index,
         }
+    }
+
+    /// The shell's candidate strip: how many candidates it offers and which
+    /// one is highlighted (-1 when none is highlighted).
+    pub(super) fn set_keyboard_candidates(&mut self, count: u32, index: i32) {
+        self.keyboard_insets.candidates = count;
+        self.keyboard_insets.candidate_index = index;
     }
 
     /// The shell's keyboard starts moving to `height` logical pixels over

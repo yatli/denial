@@ -636,11 +636,26 @@ pub(super) enum ShellControlCommand {
 }
 
 /// What the shell reported about its on-screen keyboard: whether the
-/// slide-in keyboard panel is shown, and its height in logical pixels.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+/// slide-in keyboard panel is shown, its height in logical pixels, and its
+/// candidate strip (whether it offers candidates, and the highlighted index,
+/// -1 when none is highlighted).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub(super) struct ShellKeyboardState {
     pub(super) visible: bool,
     pub(super) height: u32,
+    pub(super) candidates: bool,
+    pub(super) candidate_index: i32,
+}
+
+impl Default for ShellKeyboardState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            height: 0,
+            candidates: false,
+            candidate_index: -1,
+        }
+    }
 }
 
 #[derive(Debug)]

@@ -197,6 +197,7 @@ class ShellOskPanel extends StatefulWidget {
     this.inputMethodPanels,
     this.onCandidate,
     this.onCandidatePage,
+    this.onCandidatesChanged,
     this.inputMethodPanel = DenialInputMethodPanel.empty,
     this.onInputMethod,
     this.shortcuts = false,
@@ -275,6 +276,10 @@ class ShellOskPanel extends StatefulWidget {
   final Stream<DenialInputMethodPanel>? inputMethodPanels;
   final ValueChanged<int>? onCandidate;
   final ValueChanged<bool>? onCandidatePage;
+
+  /// Reports the candidate strip's count and highlighted candidate index
+  /// (-1 when none is highlighted) to the compositor, for a gamepad.
+  final void Function(int count, int index)? onCandidatesChanged;
 
   /// The input method panel when the keyboard opens; [inputMethodPanels]
   /// brings its changes.
@@ -479,6 +484,14 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     DenialInputMethodPanel.empty,
   );
 
+  /// The candidate a gamepad highlighted in the strip, or -1 when none is;
+  /// the last candidate list reported and what was last reported to the
+  /// compositor.
+  int _candidateFocus = -1;
+  List<String> _candidateWords = const [];
+  int _reportedCandidateCount = -1;
+  int _reportedCandidateIndex = -2;
+
   /// The word last asked about, and its answer once it came.
   String? _requestedWord;
   DenialTextPrediction? _prediction;
@@ -511,6 +524,8 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _oskInputSubscription = widget.oskInput?.listen(_handleOskInput);
     _listenPredictions();
     _listenCandidates();
+    _strip.addListener(_candidateSourceChanged);
+    _candidates.addListener(_candidateSourceChanged);
   }
 
   void _listenCandidates() {
@@ -609,10 +624,16 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _beginEditor();
     _keyboardFocus = null;
     _keyboardFocusCenter = null;
+    _candidateFocus = -1;
+    _candidateWords = const [];
+    _candidateSourceChanged();
+    _reportCandidates();
   }
 
   @override
   void dispose() {
+    _strip.removeListener(_candidateSourceChanged);
+    _candidates.removeListener(_candidateSourceChanged);
     unawaited(_inputSubscription?.cancel());
     unawaited(_oskInputSubscription?.cancel());
     unawaited(_predictionSubscription?.cancel());
@@ -1040,10 +1061,10 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     return _Autocorrection(word, correction, separator);
   }
 
-  void _pickSuggestion(String choice) {
+  void _pickSuggestion(String choice, {bool haptic = true}) {
     final swiped = _swiped;
     if (swiped != null) {
-      widget.onKeyDown?.call();
+      if (haptic) widget.onKeyDown?.call();
       if (choice != swiped.word) {
         _noteOskEdit();
         widget.onKey?.call(ShellOskKeyIntent.replace(swiped.word, choice));
@@ -1060,7 +1081,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     }
     final word = _word;
     if (word.isEmpty) return;
-    widget.onKeyDown?.call();
+    if (haptic) widget.onKeyDown?.call();
     _noteOskEdit();
     _update(() {
       if (choice == word) {
@@ -1468,7 +1489,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       case _OskControl.letters:
         _setLayer(_OskLayer.letters);
       case _OskControl.space:
-        _sendTyped(const ShellOskKeyIntent.space(), ' ');
+        _handleSpaceControl();
       case _OskControl.backspace:
         _backspace();
       case _OskControl.enter:
@@ -1669,40 +1690,97 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     return best;
   }
 
-  /// The closest key in [direction] from [from]'s centre. Keys nearer the
-  /// same row or column win over those further off-axis, so a staggered board
-  /// still steps the way a D-pad or stick expects.
+  /// The closest key in [direction] from [from]'s centre. A D-pad or stick
+  /// stays on the key's own row (left/right) or column (up/down), wrapping to
+  /// that line's opposite end at its edge; only a line with no other key
+  /// falls back to the nearest key ahead.
   _PlacedKey? _keyboardNeighbour(
     _OskGeometry geometry,
     _PlacedKey from,
     DenialShellKeyboardInput direction,
   ) {
+    final horizontal =
+        direction == DenialShellKeyboardInput.left ||
+        direction == DenialShellKeyboardInput.right;
     final origin = from.rect.center;
+
+    (double, double) scores(_PlacedKey key) {
+      final delta = key.rect.center - origin;
+      return switch (direction) {
+        DenialShellKeyboardInput.left => (-delta.dx, delta.dy.abs()),
+        DenialShellKeyboardInput.right => (delta.dx, delta.dy.abs()),
+        DenialShellKeyboardInput.up => (-delta.dy, delta.dx.abs()),
+        DenialShellKeyboardInput.down => (delta.dy, delta.dx.abs()),
+        _ => (0.0, 0.0),
+      };
+    }
+
+    // Same row for left/right (the keys overlap vertically), same column for
+    // up/down (they overlap horizontally); both tolerate row staggering and
+    // follow the panel's scaled key height.
+    bool sameLine(_PlacedKey key) {
+      if (horizontal) {
+        final overlap =
+            math.min(from.rect.bottom, key.rect.bottom) -
+            math.max(from.rect.top, key.rect.top);
+        return overlap > math.min(from.rect.height, key.rect.height) * 0.35;
+      }
+      final overlap =
+          math.min(from.rect.right, key.rect.right) -
+          math.max(from.rect.left, key.rect.left);
+      return overlap > math.min(from.rect.width, key.rect.width) * 0.35;
+    }
+
+    // 1. The closest key ahead on the same row or column.
     _PlacedKey? best;
     var bestScore = double.infinity;
     for (final key in geometry.keys) {
-      if (key.spec == from.spec) continue;
-      final delta = key.rect.center - origin;
-      final double primary;
-      final double cross;
-      switch (direction) {
-        case DenialShellKeyboardInput.left:
-          primary = -delta.dx;
-          cross = delta.dy.abs();
-        case DenialShellKeyboardInput.right:
-          primary = delta.dx;
-          cross = delta.dy.abs();
-        case DenialShellKeyboardInput.up:
-          primary = -delta.dy;
-          cross = delta.dx.abs();
-        case DenialShellKeyboardInput.down:
-          primary = delta.dy;
-          cross = delta.dx.abs();
-        default:
-          return null;
-      }
+      if (key.spec == from.spec || !sameLine(key)) continue;
+      final (primary, cross) = scores(key);
       if (primary <= 1.0) continue;
       final score = primary + cross * 2.2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = key;
+      }
+    }
+    if (best != null) return best;
+
+    // 2. At the edge of that row or column, wrap to its opposite end.
+    for (final key in geometry.keys) {
+      if (key.spec == from.spec || !sameLine(key)) continue;
+      final (primary, cross) = scores(key);
+      if (primary >= -1.0) continue;
+      final score = primary - cross * 0.01;
+      if (score < bestScore) {
+        bestScore = score;
+        best = key;
+      }
+    }
+    if (best != null) return best;
+
+    // 3. A row or column with no other key: the nearest key ahead on the
+    // board.
+    bestScore = double.infinity;
+    for (final key in geometry.keys) {
+      if (key.spec == from.spec) continue;
+      final (primary, cross) = scores(key);
+      if (primary <= 1.0) continue;
+      final score = primary + cross * 2.2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = key;
+      }
+    }
+    if (best != null) return best;
+
+    // 4. Nothing ahead anywhere: the nearest key behind.
+    bestScore = double.infinity;
+    for (final key in geometry.keys) {
+      if (key.spec == from.spec) continue;
+      final (primary, cross) = scores(key);
+      if (primary >= -1.0) continue;
+      final score = -primary + cross * 2.2;
       if (score < bestScore) {
         bestScore = score;
         best = key;
@@ -1767,6 +1845,99 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _pressed.lift(spec, heldFor: Duration.zero);
   }
 
+  /// The candidates the strip currently shows: an input method's while it
+  /// composes, otherwise the word suggestions.
+  List<String> get _activeCandidates {
+    final panel = _candidates.value;
+    if (panel.composing && panel.candidates.isNotEmpty) return panel.candidates;
+    return _strip.value.words;
+  }
+
+  bool get _imeCandidatesActive {
+    final panel = _candidates.value;
+    return panel.composing && panel.candidates.isNotEmpty;
+  }
+
+  /// The candidate strip's contents changed: forget a highlight that no
+  /// longer matches and tell the compositor what the strip now offers.
+  void _candidateSourceChanged() {
+    final words = _activeCandidates;
+    if (!listEquals(words, _candidateWords)) {
+      _candidateWords = List<String>.of(words);
+      if (_candidateFocus >= 0) {
+        _candidateFocus = -1;
+        if (mounted) setState(() {});
+      }
+    }
+    _reportCandidates();
+  }
+
+  void _reportCandidates() {
+    final count = _visible ? _activeCandidates.length : 0;
+    var index = _candidateFocus;
+    if (count == 0 || index < 0 || index >= count) index = -1;
+    if (count == _reportedCandidateCount && index == _reportedCandidateIndex) {
+      return;
+    }
+    _reportedCandidateCount = count;
+    _reportedCandidateIndex = index;
+    widget.onCandidatesChanged?.call(count, index);
+  }
+
+  /// Moves the candidate highlight by [step], wrapping around the strip. With
+  /// nothing highlighted the first candidate is the implicit current one.
+  void _moveCandidateFocus(int step) {
+    if (!_visible) return;
+    final candidates = _activeCandidates;
+    if (candidates.isEmpty) return;
+    final current = _candidateFocus >= 0 && _candidateFocus < candidates.length
+        ? _candidateFocus
+        : 0;
+    final next = (current + step + candidates.length) % candidates.length;
+    widget.onKeyDown?.call();
+    setState(() => _candidateFocus = next);
+    _reportCandidates();
+  }
+
+  void _resetCandidateFocus() {
+    if (_candidateFocus < 0) return;
+    setState(() => _candidateFocus = -1);
+    _reportCandidates();
+  }
+
+  /// Commits the highlighted candidate, or the first one when none is
+  /// highlighted: an input method's candidate, or a suggested word.
+  void _commitCandidate() {
+    final candidates = _activeCandidates;
+    if (candidates.isEmpty) return;
+    final focus = _candidateFocus;
+    final index = focus >= 0 && focus < candidates.length ? focus : 0;
+    if (_imeCandidatesActive) {
+      _resetCandidateFocus();
+      widget.onCandidate?.call(index);
+      return;
+    }
+    final word = candidates[index];
+    final swiped = _swiped;
+    _resetCandidateFocus();
+    if (swiped != null && word == swiped.word) {
+      // A swiped word is already in the editor: space ends it.
+      _sendTyped(const ShellOskKeyIntent.space(), ' ');
+      return;
+    }
+    _pickSuggestion(word, haptic: false);
+  }
+
+  /// Space: commits the highlighted or first candidate while the strip has
+  /// candidates, otherwise types a space.
+  void _handleSpaceControl() {
+    if (_activeCandidates.isNotEmpty) {
+      _commitCandidate();
+      return;
+    }
+    _sendTyped(const ShellOskKeyIntent.space(), ' ');
+  }
+
   void _handleOskInput(DenialShellKeyboardInput input) {
     if (!_visible) return;
     switch (input) {
@@ -1783,6 +1954,10 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       case DenialShellKeyboardInput.space:
         widget.onKeyDown?.call();
         _handleControl(_OskControl.space);
+      case DenialShellKeyboardInput.candidatePrev:
+        _moveCandidateFocus(-1);
+      case DenialShellKeyboardInput.candidateNext:
+        _moveCandidateFocus(1);
       case DenialShellKeyboardInput.shift:
         widget.onKeyDown?.call();
         _tapShift(null);
@@ -2140,6 +2315,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       builder: (context, candidates, _) => candidates.composing
           ? _CandidateStrip(
               panel: candidates,
+              highlighted: _candidateFocus,
               onSelected: (index) {
                 widget.onKeyDown?.call();
                 widget.onCandidate?.call(index);
@@ -2157,6 +2333,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
               builder: (context, stripState, _) => _SuggestionStrip(
                 words: stripState.words,
                 autoCommit: stripState.autoCommit,
+                highlighted: _candidateFocus,
                 onSelected: _pickSuggestion,
                 shortcuts: shortcuts,
                 onShortcuts: _toggleShortcuts,
@@ -3664,6 +3841,7 @@ class _SuggestionStrip extends StatelessWidget {
     required this.onSelected,
     required this.shortcuts,
     required this.onShortcuts,
+    this.highlighted = -1,
     this.narrow = false,
     this.clipboardPreview,
     this.onPasteClipboard,
@@ -3671,6 +3849,7 @@ class _SuggestionStrip extends StatelessWidget {
 
   final List<String> words;
   final bool autoCommit;
+  final int highlighted;
   final ValueChanged<String>? onSelected;
   final bool? shortcuts;
   final VoidCallback onShortcuts;
@@ -3721,57 +3900,83 @@ class _SuggestionStrip extends StatelessWidget {
       );
     }
     String? at(int index) => index < words.length ? words[index] : null;
-    final slots = [at(1), at(0), at(2)];
+    // The middle suggestion stays over the space bar.
+    final slots = [
+      (index: 1, word: at(1)),
+      (index: 0, word: at(0)),
+      (index: 2, word: at(2)),
+    ];
     final divider = SizedBox(
       width: 1,
       height: 26,
       child: ColoredBox(color: context.shellColors.hairline),
     );
-    return Row(
-      children: [
-        // The middle suggestion stays over the space bar.
-        if (shortcuts != null) const SizedBox(width: _toggleWidth),
-        for (var index = 0; index < slots.length; index++) ...[
-          if (index > 0) divider,
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: slots[index] == null || onSelected == null
-                  ? null
-                  : () => onSelected!(slots[index]!),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: _fit(
-                    Text(
-                      slots[index] ?? '',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: narrow ? null : TextOverflow.ellipsis,
-                      style: ShellText.cardTitle.copyWith(
-                        color: context.shellColors.panelText,
-                        // The letter keys' label size.
-                        fontSize: narrow ? 22 : 25,
-                        fontWeight: index == 1 && autoCommit
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        height: 1,
-                      ),
-                    ),
-                  ),
-                ),
+    final accent = context.shellTheme.accentPalette.primary;
+    final children = <Widget>[
+      if (shortcuts != null) const SizedBox(width: _toggleWidth),
+    ];
+    for (var slot = 0; slot < slots.length; slot++) {
+      if (slot > 0) children.add(divider);
+      final entry = slots[slot];
+      final word = entry.word;
+      final focused = word != null && entry.index == highlighted;
+      final label = _fit(
+        Text(
+          word ?? '',
+          maxLines: 1,
+          softWrap: false,
+          overflow: narrow ? null : TextOverflow.ellipsis,
+          style: ShellText.cardTitle.copyWith(
+            color: focused ? accent : context.shellColors.panelText,
+            // The letter keys' label size.
+            fontSize: narrow ? 22 : 25,
+            fontWeight: slot == 1 && autoCommit
+                ? FontWeight.w600
+                : FontWeight.w400,
+            height: 1,
+          ),
+        ),
+      );
+      children.add(
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: word == null || onSelected == null
+                ? null
+                : () => onSelected!(word),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: focused
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: accent, width: 2),
+                        ),
+                        child: label,
+                      )
+                    : label,
               ),
             ),
           ),
-        ],
-        if (shortcuts != null)
-          _ShortcutsToggle(
-            width: _toggleWidth,
-            shown: shortcuts,
-            onTap: onShortcuts,
-          ),
-      ],
-    );
+        ),
+      );
+    }
+    if (shortcuts != null) {
+      children.add(
+        _ShortcutsToggle(
+          width: _toggleWidth,
+          shown: shortcuts,
+          onTap: onShortcuts,
+        ),
+      );
+    }
+    return Row(children: children);
   }
 
   Widget _fit(Widget text) =>
@@ -3875,10 +4080,12 @@ class _CandidateStrip extends StatelessWidget {
     required this.onPage,
     required this.shortcuts,
     required this.onShortcuts,
+    this.highlighted = -1,
     this.narrow = false,
   });
 
   final DenialInputMethodPanel panel;
+  final int highlighted;
   final ValueChanged<int> onSelected;
   final ValueChanged<bool> onPage;
   final bool? shortcuts;
@@ -3927,28 +4134,46 @@ class _CandidateStrip extends StatelessWidget {
             key: ValueKey(panel.preedit),
             scrollDirection: Axis.horizontal,
             itemCount: candidates.length,
-            itemBuilder: (context, index) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onSelected(index),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Center(
-                  child: Text(
-                    candidates[index],
-                    maxLines: 1,
-                    softWrap: false,
-                    style: ShellText.cardTitle.copyWith(
-                      color: colors.panelText,
-                      fontSize: 22,
-                      fontWeight: index == panel.cursor
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      height: 1,
-                    ),
+            itemBuilder: (context, index) {
+              final focused = index == highlighted;
+              final accent = context.shellTheme.accentPalette.primary;
+              final label = Text(
+                candidates[index],
+                maxLines: 1,
+                softWrap: false,
+                style: ShellText.cardTitle.copyWith(
+                  color: focused ? accent : colors.panelText,
+                  fontSize: 22,
+                  fontWeight: focused || index == panel.cursor
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                  height: 1,
+                ),
+              );
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelected(index),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: focused
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: accent, width: 2),
+                            ),
+                            child: label,
+                          )
+                        : label,
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
         if (panel.next) arrow(Icons.keyboard_arrow_right_rounded, true),

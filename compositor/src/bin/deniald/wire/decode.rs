@@ -895,6 +895,11 @@ fn decode_keyboard_command(command: fb::KeyboardCommand<'_>) -> Result<KeyboardC
     if command.flags() & !KEYBOARD_FLAGS_MASK != 0 {
         return Err(WireError::Flags);
     }
+    if command.kind() != fb::KeyboardCommandKind::Candidates
+        && (command.candidate_count() != 0 || command.candidate_index() != -1)
+    {
+        return Err(WireError::Payload);
+    }
 
     match command.kind() {
         fb::KeyboardCommandKind::DismissPanel => {
@@ -918,6 +923,24 @@ fn decode_keyboard_command(command: fb::KeyboardCommand<'_>) -> Result<KeyboardC
                 height: command.panel_height(),
                 duration_ms: command.panel_duration_ms(),
             })
+        }
+        fb::KeyboardCommandKind::Candidates => {
+            if command.flags() != 0
+                || command.text().is_some()
+                || command.key().is_some()
+                || command.replaced().is_some()
+            {
+                return Err(WireError::Payload);
+            }
+            let count = command.candidate_count();
+            let index = command.candidate_index();
+            if count > MAX_KEYBOARD_CANDIDATES {
+                return Err(WireError::Count);
+            }
+            if index < -1 || (count == 0 && index != -1) || (count > 0 && index >= count as i32) {
+                return Err(WireError::Payload);
+            }
+            Ok(KeyboardCommand::Candidates { count, index })
         }
         fb::KeyboardCommandKind::NextLayout
         | fb::KeyboardCommandKind::Copy

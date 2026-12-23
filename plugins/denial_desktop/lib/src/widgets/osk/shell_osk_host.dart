@@ -223,6 +223,7 @@ class _ShellOskHostState extends ConsumerState<ShellOskHost> {
       onCandidate: activeBridge.selectInputMethodCandidate,
       onCandidatePage: (forward) =>
           activeBridge.turnInputMethodPage(forward: forward),
+      onCandidatesChanged: activeBridge.reportKeyboardCandidates,
     );
   }
 }

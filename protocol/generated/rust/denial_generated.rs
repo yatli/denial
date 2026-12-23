@@ -1180,10 +1180,10 @@ impl flatbuffers::SimpleToVerifyInSlice for ShellActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_KEYBOARD_INPUT_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_KEYBOARD_INPUT_KIND: u8 = 9;
+pub const ENUM_MAX_KEYBOARD_INPUT_KIND: u8 = 11;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_KEYBOARD_INPUT_KIND: [KeyboardInputKind; 10] = [
+pub const ENUM_VALUES_KEYBOARD_INPUT_KIND: [KeyboardInputKind; 12] = [
   KeyboardInputKind::Up,
   KeyboardInputKind::Down,
   KeyboardInputKind::Left,
@@ -1194,6 +1194,8 @@ pub const ENUM_VALUES_KEYBOARD_INPUT_KIND: [KeyboardInputKind; 10] = [
   KeyboardInputKind::Shift,
   KeyboardInputKind::Enter,
   KeyboardInputKind::Dismiss,
+  KeyboardInputKind::CandidatePrev,
+  KeyboardInputKind::CandidateNext,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1211,9 +1213,11 @@ impl KeyboardInputKind {
   pub const Shift: Self = Self(7);
   pub const Enter: Self = Self(8);
   pub const Dismiss: Self = Self(9);
+  pub const CandidatePrev: Self = Self(10);
+  pub const CandidateNext: Self = Self(11);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 9;
+  pub const ENUM_MAX: u8 = 11;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Up,
     Self::Down,
@@ -1225,6 +1229,8 @@ impl KeyboardInputKind {
     Self::Shift,
     Self::Enter,
     Self::Dismiss,
+    Self::CandidatePrev,
+    Self::CandidateNext,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -1239,6 +1245,8 @@ impl KeyboardInputKind {
       Self::Shift => Some("Shift"),
       Self::Enter => Some("Enter"),
       Self::Dismiss => Some("Dismiss"),
+      Self::CandidatePrev => Some("CandidatePrev"),
+      Self::CandidateNext => Some("CandidateNext"),
       _ => None,
     }
   }
@@ -1297,10 +1305,10 @@ impl flatbuffers::SimpleToVerifyInSlice for KeyboardInputKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_KEYBOARD_COMMAND_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_KEYBOARD_COMMAND_KIND: u8 = 9;
+pub const ENUM_MAX_KEYBOARD_COMMAND_KIND: u8 = 10;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_KEYBOARD_COMMAND_KIND: [KeyboardCommandKind; 10] = [
+pub const ENUM_VALUES_KEYBOARD_COMMAND_KIND: [KeyboardCommandKind; 11] = [
   KeyboardCommandKind::Text,
   KeyboardCommandKind::Key,
   KeyboardCommandKind::DismissPanel,
@@ -1311,6 +1319,7 @@ pub const ENUM_VALUES_KEYBOARD_COMMAND_KIND: [KeyboardCommandKind; 10] = [
   KeyboardCommandKind::Cut,
   KeyboardCommandKind::Paste,
   KeyboardCommandKind::SelectAll,
+  KeyboardCommandKind::Candidates,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1328,9 +1337,10 @@ impl KeyboardCommandKind {
   pub const Cut: Self = Self(7);
   pub const Paste: Self = Self(8);
   pub const SelectAll: Self = Self(9);
+  pub const Candidates: Self = Self(10);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 9;
+  pub const ENUM_MAX: u8 = 10;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Text,
     Self::Key,
@@ -1342,6 +1352,7 @@ impl KeyboardCommandKind {
     Self::Cut,
     Self::Paste,
     Self::SelectAll,
+    Self::Candidates,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -1356,6 +1367,7 @@ impl KeyboardCommandKind {
       Self::Cut => Some("Cut"),
       Self::Paste => Some("Paste"),
       Self::SelectAll => Some("SelectAll"),
+      Self::Candidates => Some("Candidates"),
       _ => None,
     }
   }
@@ -9755,6 +9767,8 @@ impl<'a> KeyboardCommand<'a> {
   pub const VT_PANEL_HEIGHT: flatbuffers::VOffsetT = 14;
   pub const VT_PANEL_DURATION_MS: flatbuffers::VOffsetT = 16;
   pub const VT_REPLACED: flatbuffers::VOffsetT = 18;
+  pub const VT_CANDIDATE_COUNT: flatbuffers::VOffsetT = 20;
+  pub const VT_CANDIDATE_INDEX: flatbuffers::VOffsetT = 22;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -9767,6 +9781,8 @@ impl<'a> KeyboardCommand<'a> {
   ) -> flatbuffers::WIPOffset<KeyboardCommand<'bldr>> {
     let mut builder = KeyboardCommandBuilder::new(_fbb);
     builder.add_activation_serial(args.activation_serial);
+    builder.add_candidate_index(args.candidate_index);
+    builder.add_candidate_count(args.candidate_count);
     if let Some(x) = args.replaced { builder.add_replaced(x); }
     builder.add_panel_duration_ms(args.panel_duration_ms);
     builder.add_panel_height(args.panel_height);
@@ -9834,6 +9850,20 @@ impl<'a> KeyboardCommand<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(KeyboardCommand::VT_REPLACED, None)}
   }
+  #[inline]
+  pub fn candidate_count(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(KeyboardCommand::VT_CANDIDATE_COUNT, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn candidate_index(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(KeyboardCommand::VT_CANDIDATE_INDEX, Some(-1)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for KeyboardCommand<'_> {
@@ -9851,6 +9881,8 @@ impl flatbuffers::Verifiable for KeyboardCommand<'_> {
      .visit_field::<u32>("panel_height", Self::VT_PANEL_HEIGHT, false)?
      .visit_field::<u32>("panel_duration_ms", Self::VT_PANEL_DURATION_MS, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<&str>>("replaced", Self::VT_REPLACED, false)?
+     .visit_field::<u32>("candidate_count", Self::VT_CANDIDATE_COUNT, false)?
+     .visit_field::<i32>("candidate_index", Self::VT_CANDIDATE_INDEX, false)?
      .finish();
     Ok(())
   }
@@ -9864,6 +9896,8 @@ pub struct KeyboardCommandArgs<'a> {
     pub panel_height: u32,
     pub panel_duration_ms: u32,
     pub replaced: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub candidate_count: u32,
+    pub candidate_index: i32,
 }
 impl<'a> Default for KeyboardCommandArgs<'a> {
   #[inline]
@@ -9877,6 +9911,8 @@ impl<'a> Default for KeyboardCommandArgs<'a> {
       panel_height: 0,
       panel_duration_ms: 0,
       replaced: None,
+      candidate_count: 0,
+      candidate_index: -1,
     }
   }
 }
@@ -9919,6 +9955,14 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> KeyboardCommandBuilder<'a, 'b, 
     self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(KeyboardCommand::VT_REPLACED, replaced);
   }
   #[inline]
+  pub fn add_candidate_count(&mut self, candidate_count: u32) {
+    self.fbb_.push_slot::<u32>(KeyboardCommand::VT_CANDIDATE_COUNT, candidate_count, 0);
+  }
+  #[inline]
+  pub fn add_candidate_index(&mut self, candidate_index: i32) {
+    self.fbb_.push_slot::<i32>(KeyboardCommand::VT_CANDIDATE_INDEX, candidate_index, -1);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> KeyboardCommandBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     KeyboardCommandBuilder {
@@ -9944,6 +9988,8 @@ impl core::fmt::Debug for KeyboardCommand<'_> {
       ds.field("panel_height", &self.panel_height());
       ds.field("panel_duration_ms", &self.panel_duration_ms());
       ds.field("replaced", &self.replaced());
+      ds.field("candidate_count", &self.candidate_count());
+      ds.field("candidate_index", &self.candidate_index());
       ds.finish()
   }
 }

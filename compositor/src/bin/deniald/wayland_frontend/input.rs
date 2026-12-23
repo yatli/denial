@@ -814,6 +814,10 @@ pub(crate) fn dispatch_shell_keyboard(
             state.fcitx_keyboard.set_shown(shown);
             true
         }
+        super::super::wire::KeyboardCommand::Candidates { count, index } => {
+            state.frontend_mut().set_keyboard_candidates(*count, *index);
+            true
+        }
         super::super::wire::KeyboardCommand::NextLayout => {
             cycle_keyboard_layout(state, true);
             true
