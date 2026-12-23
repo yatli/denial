@@ -107,6 +107,7 @@ const KEYBOARD_PHASE_MASK: u32 = KEYBOARD_PRESSED | KEYBOARD_RELEASED;
 const KEYBOARD_FLAGS_MASK: u32 = KEYBOARD_CTRL | KEYBOARD_PHASE_MASK;
 const MAX_KEYBOARD_PANEL_HEIGHT: u32 = 16_384;
 const MAX_KEYBOARD_PANEL_DURATION_MS: u32 = 10_000;
+const MAX_KEYBOARD_CANDIDATES: u32 = 512;
 /// Longest word the keyboard asks suggestions for, in characters.
 const MAX_PREDICTION_WORD_CHARS: usize = 64;
 /// A swipe of several seconds at a 240 Hz touch rate.
@@ -349,6 +350,12 @@ pub enum KeyboardCommand {
     Paste,
     /// Selects all text in the focused editor or client.
     SelectAll,
+    /// The shell's candidate strip: how many candidates it offers, and the
+    /// highlighted candidate index (-1 when none is highlighted).
+    Candidates {
+        count: u32,
+        index: i32,
+    },
 }
 
 /// Pointer settings the shell edits, and whether a device of each kind exists.
@@ -540,6 +547,10 @@ pub enum KeyboardInput {
     Shift,
     Enter,
     Dismiss,
+    #[serde(rename = "candidate_prev")]
+    CandidatePrev,
+    #[serde(rename = "candidate_next")]
+    CandidateNext,
 }
 
 impl KeyboardInput {
@@ -555,6 +566,8 @@ impl KeyboardInput {
             Self::Shift => fb::KeyboardInputKind::Shift,
             Self::Enter => fb::KeyboardInputKind::Enter,
             Self::Dismiss => fb::KeyboardInputKind::Dismiss,
+            Self::CandidatePrev => fb::KeyboardInputKind::CandidatePrev,
+            Self::CandidateNext => fb::KeyboardInputKind::CandidateNext,
         }
     }
 }

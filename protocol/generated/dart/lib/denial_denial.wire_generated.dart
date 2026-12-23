@@ -499,7 +499,9 @@ enum KeyboardInputKind {
   Space(6),
   Shift(7),
   Enter(8),
-  Dismiss(9);
+  Dismiss(9),
+  CandidatePrev(10),
+  CandidateNext(11);
 
   final int value;
   const KeyboardInputKind(this.value);
@@ -516,6 +518,8 @@ enum KeyboardInputKind {
       case 7: return KeyboardInputKind.Shift;
       case 8: return KeyboardInputKind.Enter;
       case 9: return KeyboardInputKind.Dismiss;
+      case 10: return KeyboardInputKind.CandidatePrev;
+      case 11: return KeyboardInputKind.CandidateNext;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -524,7 +528,7 @@ enum KeyboardInputKind {
       value == null ? null : KeyboardInputKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 9;
+  static const int maxValue = 11;
   static const fb.Reader<KeyboardInputKind> reader = _KeyboardInputKindReader();
 }
 
@@ -549,7 +553,8 @@ enum KeyboardCommandKind {
   Copy(6),
   Cut(7),
   Paste(8),
-  SelectAll(9);
+  SelectAll(9),
+  Candidates(10);
 
   final int value;
   const KeyboardCommandKind(this.value);
@@ -566,6 +571,7 @@ enum KeyboardCommandKind {
       case 7: return KeyboardCommandKind.Cut;
       case 8: return KeyboardCommandKind.Paste;
       case 9: return KeyboardCommandKind.SelectAll;
+      case 10: return KeyboardCommandKind.Candidates;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -574,7 +580,7 @@ enum KeyboardCommandKind {
       value == null ? null : KeyboardCommandKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 9;
+  static const int maxValue = 10;
   static const fb.Reader<KeyboardCommandKind> reader = _KeyboardCommandKindReader();
 }
 
@@ -5100,10 +5106,12 @@ class KeyboardCommand {
   int get panelHeight => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 14, 0);
   int get panelDurationMs => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 16, 0);
   String? get replaced => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 18);
+  int get candidateCount => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 20, 0);
+  int get candidateIndex => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 22, -1);
 
   @override
   String toString() {
-    return 'KeyboardCommand{kind: ${kind}, text: ${text}, key: ${key}, flags: ${flags}, activationSerial: ${activationSerial}, panelHeight: ${panelHeight}, panelDurationMs: ${panelDurationMs}, replaced: ${replaced}}';
+    return 'KeyboardCommand{kind: ${kind}, text: ${text}, key: ${key}, flags: ${flags}, activationSerial: ${activationSerial}, panelHeight: ${panelHeight}, panelDurationMs: ${panelDurationMs}, replaced: ${replaced}, candidateCount: ${candidateCount}, candidateIndex: ${candidateIndex}}';
   }
 }
 
@@ -5121,7 +5129,7 @@ class KeyboardCommandBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(10);
   }
 
   int addKind(KeyboardCommandKind? kind) {
@@ -5156,6 +5164,14 @@ class KeyboardCommandBuilder {
     fbBuilder.addOffset(7, offset);
     return fbBuilder.offset;
   }
+  int addCandidateCount(int? candidateCount) {
+    fbBuilder.addUint32(8, candidateCount);
+    return fbBuilder.offset;
+  }
+  int addCandidateIndex(int? candidateIndex) {
+    fbBuilder.addInt32(9, candidateIndex);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -5171,6 +5187,8 @@ class KeyboardCommandObjectBuilder extends fb.ObjectBuilder {
   final int? _panelHeight;
   final int? _panelDurationMs;
   final String? _replaced;
+  final int? _candidateCount;
+  final int? _candidateIndex;
 
   KeyboardCommandObjectBuilder({
     KeyboardCommandKind? kind,
@@ -5181,6 +5199,8 @@ class KeyboardCommandObjectBuilder extends fb.ObjectBuilder {
     int? panelHeight,
     int? panelDurationMs,
     String? replaced,
+    int? candidateCount,
+    int? candidateIndex,
   })
       : _kind = kind,
         _text = text,
@@ -5189,7 +5209,9 @@ class KeyboardCommandObjectBuilder extends fb.ObjectBuilder {
         _activationSerial = activationSerial,
         _panelHeight = panelHeight,
         _panelDurationMs = panelDurationMs,
-        _replaced = replaced;
+        _replaced = replaced,
+        _candidateCount = candidateCount,
+        _candidateIndex = candidateIndex;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -5200,7 +5222,7 @@ class KeyboardCommandObjectBuilder extends fb.ObjectBuilder {
         : fbBuilder.writeString(_key!);
     final int? replacedOffset = _replaced == null ? null
         : fbBuilder.writeString(_replaced!);
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(10);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, textOffset);
     fbBuilder.addOffset(2, keyOffset);
@@ -5209,6 +5231,8 @@ class KeyboardCommandObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addUint32(5, _panelHeight);
     fbBuilder.addUint32(6, _panelDurationMs);
     fbBuilder.addOffset(7, replacedOffset);
+    fbBuilder.addUint32(8, _candidateCount);
+    fbBuilder.addInt32(9, _candidateIndex);
     return fbBuilder.endTable();
   }
 

@@ -140,13 +140,16 @@ without a focused text editor, or press keys on it like a gamepad:
 ```sh
 denialctl keyboard
 denialctl keyboard toggle
-denialctl keyboard input up|down|left|right|select|backspace|space|shift|enter|dismiss
+denialctl keyboard input up|down|left|right|select|backspace|space|shift|enter|dismiss|candidate_prev|candidate_next
 ```
 
-`--json` prints the raw `{"visible":…,"height":…}` state or the empty result
-of a queued action. A toggle or input is queued to the shell; read the state
-after the shell has settled its panel. Inputs move the keyboard highlight,
-select the highlighted key, or act as the named special key.
+`--json` prints the raw `{"visible":…,"height":…,"candidates":…,"candidate_index":…}`
+state or the empty result of a queued action. A toggle or input is queued to
+the shell; read the state after the shell has settled its panel. Inputs move
+the keyboard highlight (wrapping at the edges), select the highlighted key,
+act as the named special key, or move the candidate highlight in the strip;
+`space` commits the highlighted or first candidate while the strip has
+candidates.
 
 ## Color correction
 

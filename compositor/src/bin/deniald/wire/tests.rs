@@ -3352,9 +3352,99 @@ fn keyboard_input_names_match_the_control_schema() {
         ("shift", KeyboardInput::Shift),
         ("enter", KeyboardInput::Enter),
         ("dismiss", KeyboardInput::Dismiss),
+        ("candidate_prev", KeyboardInput::CandidatePrev),
+        ("candidate_next", KeyboardInput::CandidateNext),
     ] {
         let parsed: KeyboardInput = serde_json::from_value(serde_json::json!(name)).unwrap();
         assert_eq!(parsed, input);
     }
     assert!(serde_json::from_value::<KeyboardInput>(serde_json::json!("bogus")).is_err());
+}
+
+fn candidates_command(count: u32, index: i32) -> Vec<u8> {
+    let mut builder = FlatBufferBuilder::new();
+    let command = fb::KeyboardCommand::create(
+        &mut builder,
+        &fb::KeyboardCommandArgs {
+            kind: fb::KeyboardCommandKind::Candidates,
+            candidate_count: count,
+            candidate_index: index,
+            ..Default::default()
+        },
+    );
+    let envelope = fb::Envelope::create(
+        &mut builder,
+        &fb::EnvelopeArgs {
+            protocol_version: PROTOCOL_VERSION,
+            sequence: 1,
+            payload_type: fb::Payload::KeyboardCommand,
+            payload: Some(command.as_union_value()),
+            ..Default::default()
+        },
+    );
+    fb::finish_envelope_buffer(&mut builder, envelope);
+    builder.finished_data().to_vec()
+}
+
+#[test]
+fn candidates_decode_count_and_highlight_index_within_bounds() {
+    let mut bridge = bridge();
+    bridge.handle(&candidates_command(0, -1)).unwrap();
+    bridge.handle(&candidates_command(3, -1)).unwrap();
+    bridge.handle(&candidates_command(3, 2)).unwrap();
+    assert_eq!(
+        bridge
+            .pending_keyboard_commands
+            .drain(..)
+            .collect::<Vec<_>>(),
+        [
+            KeyboardCommand::Candidates {
+                count: 0,
+                index: -1
+            },
+            KeyboardCommand::Candidates {
+                count: 3,
+                index: -1
+            },
+            KeyboardCommand::Candidates {
+                count: 3,
+                index: 2
+            },
+        ]
+    );
+    for (count, index) in [
+        (MAX_KEYBOARD_CANDIDATES + 1, -1),
+        (0, 0),
+        (3, 3),
+        (3, -2),
+    ] {
+        assert!(bridge.handle(&candidates_command(count, index)).is_err());
+    }
+    assert!(bridge.pending_keyboard_commands.is_empty());
+}
+
+#[test]
+fn other_keyboard_commands_reject_candidate_fields() {
+    let mut builder = FlatBufferBuilder::new();
+    let command = fb::KeyboardCommand::create(
+        &mut builder,
+        &fb::KeyboardCommandArgs {
+            kind: fb::KeyboardCommandKind::NextLayout,
+            candidate_count: 1,
+            ..Default::default()
+        },
+    );
+    let envelope = fb::Envelope::create(
+        &mut builder,
+        &fb::EnvelopeArgs {
+            protocol_version: PROTOCOL_VERSION,
+            sequence: 1,
+            payload_type: fb::Payload::KeyboardCommand,
+            payload: Some(command.as_union_value()),
+            ..Default::default()
+        },
+    );
+    fb::finish_envelope_buffer(&mut builder, envelope);
+    let mut bridge = bridge();
+    assert!(bridge.handle(builder.finished_data()).is_err());
 }
