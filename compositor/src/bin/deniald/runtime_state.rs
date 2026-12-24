@@ -290,20 +290,7 @@ impl RuntimeState {
                         "shell commands are unavailable while the secure session is locked",
                     ))
                 } else {
-                    match request.command {
-                        ShellControlCommand::OpenWallpaper => {
-                            self.queue_shell_action(wire::ShellAction::Wallpaper, None)
-                        }
-                        ShellControlCommand::EditLockScreen => {
-                            self.queue_shell_action(wire::ShellAction::LockScreenEditor, None)
-                        }
-                        ShellControlCommand::ToggleKeyboard => {
-                            self.queue_shell_action(wire::ShellAction::ToggleKeyboard, None)
-                        }
-                        ShellControlCommand::KeyboardInput(input) => {
-                            self.queue_shell_action(wire::ShellAction::KeyboardInput(input), None)
-                        }
-                    }
+                    self.run_shell_control(request.command);
                     Ok(())
                 };
                 request.reply(result);
@@ -651,6 +638,33 @@ impl RuntimeState {
         })
     }
 
+    /// Runs a shell control command queued from the control socket. Keyboard
+    /// toggle and input come from the user pressing keys (a gamepad daemon),
+    /// so they reset the idle/DPMS timer like a seat input event; the other
+    /// shell commands and the state read do not.
+    fn run_shell_control(&mut self, command: ShellControlCommand) {
+        if matches!(
+            command,
+            ShellControlCommand::ToggleKeyboard | ShellControlCommand::KeyboardInput(_)
+        ) {
+            self.note_user_activity();
+        }
+        match command {
+            ShellControlCommand::OpenWallpaper => {
+                self.queue_shell_action(wire::ShellAction::Wallpaper, None);
+            }
+            ShellControlCommand::EditLockScreen => {
+                self.queue_shell_action(wire::ShellAction::LockScreenEditor, None);
+            }
+            ShellControlCommand::ToggleKeyboard => {
+                self.queue_shell_action(wire::ShellAction::ToggleKeyboard, None);
+            }
+            ShellControlCommand::KeyboardInput(input) => {
+                self.queue_shell_action(wire::ShellAction::KeyboardInput(input), None);
+            }
+        }
+    }
+
     pub(super) fn note_user_activity(&mut self) {
         let now = Instant::now();
         let throttled = self
@@ -882,5 +896,42 @@ mod tests {
 
         state.queue_replacement_flutter_rehydration_if_ready(true);
         assert!(!state.replacement_flutter_rehydration_pending);
+    }
+
+    #[test]
+    fn shell_keyboard_controls_reset_the_idle_timer() {
+        let mut toggle = RuntimeState::default();
+        assert!(toggle.last_user_activity.is_none());
+        toggle.run_shell_control(ShellControlCommand::ToggleKeyboard);
+        assert!(toggle.last_user_activity.is_some());
+        assert!(matches!(
+            toggle.pending_shell_actions.back().map(|pending| pending.action),
+            Some(wire::ShellAction::ToggleKeyboard)
+        ));
+
+        for input in [
+            wire::KeyboardInput::Up,
+            wire::KeyboardInput::Down,
+            wire::KeyboardInput::Left,
+            wire::KeyboardInput::Right,
+            wire::KeyboardInput::Select,
+            wire::KeyboardInput::Backspace,
+            wire::KeyboardInput::Space,
+            wire::KeyboardInput::Shift,
+            wire::KeyboardInput::Enter,
+            wire::KeyboardInput::Dismiss,
+            wire::KeyboardInput::CandidatePrev,
+            wire::KeyboardInput::CandidateNext,
+        ] {
+            let mut state = RuntimeState::default();
+            state.run_shell_control(ShellControlCommand::KeyboardInput(input));
+            assert!(state.last_user_activity.is_some(), "{input:?}");
+        }
+
+        let mut other = RuntimeState::default();
+        other.run_shell_control(ShellControlCommand::OpenWallpaper);
+        assert!(other.last_user_activity.is_none());
+        other.run_shell_control(ShellControlCommand::EditLockScreen);
+        assert!(other.last_user_activity.is_none());
     }
 }
