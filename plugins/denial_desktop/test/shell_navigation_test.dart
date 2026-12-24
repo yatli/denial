@@ -3,6 +3,43 @@ import 'package:denial_desktop/src/widgets/osk/osk_focus_navigation.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('Short Mode (Applications) on mobile', () {
+    HomeApplicationsAction action({
+      bool primaryWindowNull = true,
+      bool homeTransitionActive = false,
+      bool overviewVisible = false,
+      bool quickSettingsEngaged = false,
+      bool lockLayerVisible = false,
+    }) => homeApplicationsAction(
+      primaryWindowNull: primaryWindowNull,
+      homeTransitionActive: homeTransitionActive,
+      overviewVisible: overviewVisible,
+      quickSettingsEngaged: quickSettingsEngaged,
+      lockLayerVisible: lockLayerVisible,
+    );
+
+    test('toggles the app drawer on settled Home', () {
+      expect(action(), HomeApplicationsAction.toggleDrawer);
+    });
+
+    test(
+      'still goes Home from an app, Recents, the shade, lock or a transition',
+      () {
+        expect(action(primaryWindowNull: false), HomeApplicationsAction.goHome);
+        expect(action(overviewVisible: true), HomeApplicationsAction.goHome);
+        expect(
+          action(quickSettingsEngaged: true),
+          HomeApplicationsAction.goHome,
+        );
+        expect(action(lockLayerVisible: true), HomeApplicationsAction.goHome);
+        expect(
+          action(homeTransitionActive: true),
+          HomeApplicationsAction.goHome,
+        );
+      },
+    );
+  });
+
   group('Recents and app drawer stepping', () {
     test('wraps in both directions and handles an empty list', () {
       expect(wrapNavigationStep(0, 3, -1), 2);

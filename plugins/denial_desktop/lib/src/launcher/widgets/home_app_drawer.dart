@@ -192,8 +192,29 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     final offstage = widget.openness.value == 0;
     if (offstage != _offstage && mounted) {
       setState(() => _offstage = offstage);
-      if (offstage) _endSearch();
+      if (offstage) {
+        _endSearch();
+        ref.read(shellNavigationFocusProvider.notifier).setDrawerFocus(null);
+      } else {
+        _ensureDrawerFocus();
+      }
+    } else if (!offstage && mounted) {
+      _ensureDrawerFocus();
     }
+  }
+
+  void _ensureDrawerFocus() {
+    if (!mounted) return;
+    var apps = _visibleApps;
+    if (apps.isEmpty) {
+      apps = _foundFor(_appsFor(context));
+      _visibleApps = apps;
+    }
+    if (apps.isEmpty) return;
+    final focus = ref.read(shellNavigationFocusProvider.notifier);
+    final current = ref.read(shellNavigationFocusProvider).drawerFocusId;
+    if (apps.any((app) => app.id == current)) return;
+    focus.setDrawerFocus(apps.first.id);
   }
 
   // Search -------------------------------------------------------------------
@@ -270,7 +291,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   }
 
   void _handleNavigationInput(DenialShellNavigationInput input) {
-    if (!mounted || _offstage || widget.openness.value <= 0.4) return;
+    if (!mounted || _offstage || widget.openness.value <= 0.001) return;
     final apps = _visibleApps;
     if (apps.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
@@ -453,6 +474,11 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     _drawerFocusId = ref.watch(
       shellNavigationFocusProvider.select((focus) => focus.drawerFocusId),
     );
+    if (!_offstage && _drawerFocusId == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_offstage) _ensureDrawerFocus();
+      });
+    }
     final keyboardUp =
         ref.watch(
           referenceShellProvider.select(
