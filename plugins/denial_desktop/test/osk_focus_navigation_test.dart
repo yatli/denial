@@ -75,11 +75,14 @@ class _QwertyKeyboard {
   final names = <String>[];
   final index = <String, int>{};
 
-  String? next(String from, OskFocusDirection direction) {
+  double centerX(String name) => frames[index[name]!].centerX;
+
+  String? next(String from, OskFocusDirection direction, {double? anchorX}) {
     final target = oskFocusNeighbour(
       rects: frames,
       from: index[from]!,
       direction: direction,
+      anchorX: anchorX,
     );
     return target == null ? null : names[target];
   }
@@ -135,6 +138,57 @@ void main() {
       expect(keyboard.next('h', OskFocusDirection.down), 'b');
       expect(keyboard.next('a', OskFocusDirection.left), 'l');
       expect(keyboard.next('l', OskFocusDirection.right), 'a');
+    });
+
+    test('holding a vertical direction cycles one column and returns', () {
+      for (final keyboard in [
+        _QwertyKeyboard(),
+        _QwertyKeyboard(splitGap: 220),
+        _QwertyKeyboard(rowHeight: 70.4),
+      ]) {
+        List<String> cycle(String start, OskFocusDirection direction) {
+          var current = start;
+          final anchor = keyboard.centerX(start);
+          final seen = <String>[start];
+          for (var step = 0; step < 20; step++) {
+            final target = keyboard.next(current, direction, anchorX: anchor);
+            if (target == null) break;
+            current = target;
+            seen.add(current);
+            if (current == start) break;
+          }
+          return seen;
+        }
+
+        expect(cycle('w', OskFocusDirection.down), [
+          'w',
+          's',
+          'z',
+          'symbols',
+          'w',
+        ]);
+        expect(cycle('w', OskFocusDirection.up), [
+          'w',
+          'symbols',
+          'z',
+          'a',
+          'w',
+        ]);
+        for (final name in keyboard.names) {
+          for (final direction in [
+            OskFocusDirection.down,
+            OskFocusDirection.up,
+          ]) {
+            final path = cycle(name, direction);
+            expect(path.last, name, reason: '$name $direction: $path');
+            expect(
+              path.length,
+              lessThanOrEqualTo(5),
+              reason: '$name $direction: $path',
+            );
+          }
+        }
+      }
     });
 
     test('the mappings follow the OSK height scale', () {
