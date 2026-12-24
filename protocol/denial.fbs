@@ -158,7 +158,9 @@ enum ShellActionKind : ubyte {
   // Toggle the shell's on-screen keyboard, with or without a focused editor.
   ToggleKeyboard = 20,
   // An input for the visible off-screen keyboard, carrying a KeyboardInputKind.
-  KeyboardInput = 21
+  KeyboardInput = 21,
+  // A D-pad or button input for mobile Home/app drawer or Recents.
+  NavigationInput = 22
 }
 
 // One gamepad or keyboard-driven action on the shell's on-screen keyboard.
@@ -177,6 +179,25 @@ enum KeyboardInputKind : ubyte {
   CandidatePrev = 10,
   // Highlight the next candidate in the strip, wrapping around.
   CandidateNext = 11
+}
+
+// One D-pad or button action on mobile Home/app drawer or Recents.
+enum NavigationInputKind : ubyte {
+  Up = 0,
+  Down = 1,
+  Left = 2,
+  Right = 3,
+  Select = 4,
+  Back = 5,
+  Kill = 6
+}
+
+// Which shell navigation surface is showing: none, Home (including its app
+// drawer), or Recents.
+enum ShellNavigationSurface : ubyte {
+  None = 0,
+  Home = 1,
+  Recents = 2
 }
 
 enum KeyboardCommandKind : ubyte {
@@ -778,6 +799,8 @@ table ShellAction {
   workspace_id:uint = 1;
   // KeyboardInput only.
   keyboard_input:KeyboardInputKind = Up;
+  // NavigationInput only.
+  navigation_input:NavigationInputKind = Up;
 }
 
 // Rust-authoritative software cursor state. Flutter cursor intents and
@@ -884,6 +907,12 @@ table KeyboardCommand {
   // of the highlighted one (-1 when none is highlighted).
   candidate_count:uint;
   candidate_index:int = -1;
+}
+
+// The shell's current navigation surface, for gamepad/keyboard control
+// clients choosing between normal keys and Home/Recents navigation.
+table ShellNavigationState {
+  surface:ShellNavigationSurface = None;
 }
 
 // The word the software keyboard is typing, for suggestions. touch_x and
@@ -1374,7 +1403,8 @@ union Payload {
   PluginSettingsPages,
   PluginWindowRules,
   WidgetRequest,
-  WidgetEvent
+  WidgetEvent,
+  ShellNavigationState
 }
 
 table Envelope {

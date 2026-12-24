@@ -1015,10 +1015,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 21;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 22;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 22] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 23] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -1041,6 +1041,7 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 22] = [
   ShellActionKind::LockScreenEditor,
   ShellActionKind::ToggleKeyboard,
   ShellActionKind::KeyboardInput,
+  ShellActionKind::NavigationInput,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1070,9 +1071,10 @@ impl ShellActionKind {
   pub const LockScreenEditor: Self = Self(19);
   pub const ToggleKeyboard: Self = Self(20);
   pub const KeyboardInput: Self = Self(21);
+  pub const NavigationInput: Self = Self(22);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 21;
+  pub const ENUM_MAX: u8 = 22;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -1096,6 +1098,7 @@ impl ShellActionKind {
     Self::LockScreenEditor,
     Self::ToggleKeyboard,
     Self::KeyboardInput,
+    Self::NavigationInput,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -1122,6 +1125,7 @@ impl ShellActionKind {
       Self::LockScreenEditor => Some("LockScreenEditor"),
       Self::ToggleKeyboard => Some("ToggleKeyboard"),
       Self::KeyboardInput => Some("KeyboardInput"),
+      Self::NavigationInput => Some("NavigationInput"),
       _ => None,
     }
   }
@@ -1302,6 +1306,200 @@ impl<'a> flatbuffers::Verifiable for KeyboardInputKind {
 }
 
 impl flatbuffers::SimpleToVerifyInSlice for KeyboardInputKind {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_NAVIGATION_INPUT_KIND: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_NAVIGATION_INPUT_KIND: u8 = 6;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_NAVIGATION_INPUT_KIND: [NavigationInputKind; 7] = [
+  NavigationInputKind::Up,
+  NavigationInputKind::Down,
+  NavigationInputKind::Left,
+  NavigationInputKind::Right,
+  NavigationInputKind::Select,
+  NavigationInputKind::Back,
+  NavigationInputKind::Kill,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct NavigationInputKind(pub u8);
+#[allow(non_upper_case_globals)]
+impl NavigationInputKind {
+  pub const Up: Self = Self(0);
+  pub const Down: Self = Self(1);
+  pub const Left: Self = Self(2);
+  pub const Right: Self = Self(3);
+  pub const Select: Self = Self(4);
+  pub const Back: Self = Self(5);
+  pub const Kill: Self = Self(6);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 6;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Up,
+    Self::Down,
+    Self::Left,
+    Self::Right,
+    Self::Select,
+    Self::Back,
+    Self::Kill,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Up => Some("Up"),
+      Self::Down => Some("Down"),
+      Self::Left => Some("Left"),
+      Self::Right => Some("Right"),
+      Self::Select => Some("Select"),
+      Self::Back => Some("Back"),
+      Self::Kill => Some("Kill"),
+      _ => None,
+    }
+  }
+}
+impl core::fmt::Debug for NavigationInputKind {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> flatbuffers::Follow<'a> for NavigationInputKind {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl flatbuffers::Push for NavigationInputKind {
+    type Output = NavigationInputKind;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { flatbuffers::emplace_scalar::<u8>(dst, self.0); }
+    }
+}
+
+impl flatbuffers::EndianScalar for NavigationInputKind {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> flatbuffers::Verifiable for NavigationInputKind {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl flatbuffers::SimpleToVerifyInSlice for NavigationInputKind {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_SHELL_NAVIGATION_SURFACE: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_SHELL_NAVIGATION_SURFACE: u8 = 2;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_SHELL_NAVIGATION_SURFACE: [ShellNavigationSurface; 3] = [
+  ShellNavigationSurface::None,
+  ShellNavigationSurface::Home,
+  ShellNavigationSurface::Recents,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct ShellNavigationSurface(pub u8);
+#[allow(non_upper_case_globals)]
+impl ShellNavigationSurface {
+  pub const None: Self = Self(0);
+  pub const Home: Self = Self(1);
+  pub const Recents: Self = Self(2);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 2;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::None,
+    Self::Home,
+    Self::Recents,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::None => Some("None"),
+      Self::Home => Some("Home"),
+      Self::Recents => Some("Recents"),
+      _ => None,
+    }
+  }
+}
+impl core::fmt::Debug for ShellNavigationSurface {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> flatbuffers::Follow<'a> for ShellNavigationSurface {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl flatbuffers::Push for ShellNavigationSurface {
+    type Output = ShellNavigationSurface;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { flatbuffers::emplace_scalar::<u8>(dst, self.0); }
+    }
+}
+
+impl flatbuffers::EndianScalar for ShellNavigationSurface {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> flatbuffers::Verifiable for ShellNavigationSurface {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl flatbuffers::SimpleToVerifyInSlice for ShellNavigationSurface {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_KEYBOARD_COMMAND_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
@@ -3786,10 +3984,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WidgetEventKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_PAYLOAD: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_PAYLOAD: u8 = 28;
+pub const ENUM_MAX_PAYLOAD: u8 = 29;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_PAYLOAD: [Payload; 29] = [
+pub const ENUM_VALUES_PAYLOAD: [Payload; 30] = [
   Payload::NONE,
   Payload::InputLayout,
   Payload::WindowSnapshot,
@@ -3819,6 +4017,7 @@ pub const ENUM_VALUES_PAYLOAD: [Payload; 29] = [
   Payload::PluginWindowRules,
   Payload::WidgetRequest,
   Payload::WidgetEvent,
+  Payload::ShellNavigationState,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -3855,9 +4054,10 @@ impl Payload {
   pub const PluginWindowRules: Self = Self(26);
   pub const WidgetRequest: Self = Self(27);
   pub const WidgetEvent: Self = Self(28);
+  pub const ShellNavigationState: Self = Self(29);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 28;
+  pub const ENUM_MAX: u8 = 29;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::NONE,
     Self::InputLayout,
@@ -3888,6 +4088,7 @@ impl Payload {
     Self::PluginWindowRules,
     Self::WidgetRequest,
     Self::WidgetEvent,
+    Self::ShellNavigationState,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -3921,6 +4122,7 @@ impl Payload {
       Self::PluginWindowRules => Some("PluginWindowRules"),
       Self::WidgetRequest => Some("WidgetRequest"),
       Self::WidgetEvent => Some("WidgetEvent"),
+      Self::ShellNavigationState => Some("ShellNavigationState"),
       _ => None,
     }
   }
@@ -8804,6 +9006,7 @@ impl<'a> ShellAction<'a> {
   pub const VT_TEXTURE_ID: flatbuffers::VOffsetT = 10;
   pub const VT_WORKSPACE_ID: flatbuffers::VOffsetT = 12;
   pub const VT_KEYBOARD_INPUT: flatbuffers::VOffsetT = 14;
+  pub const VT_NAVIGATION_INPUT: flatbuffers::VOffsetT = 16;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8818,6 +9021,7 @@ impl<'a> ShellAction<'a> {
     builder.add_texture_id(args.texture_id);
     builder.add_monitor_id(args.monitor_id);
     builder.add_workspace_id(args.workspace_id);
+    builder.add_navigation_input(args.navigation_input);
     builder.add_keyboard_input(args.keyboard_input);
     builder.add_has_monitor_id(args.has_monitor_id);
     builder.add_action(args.action);
@@ -8867,6 +9071,13 @@ impl<'a> ShellAction<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<KeyboardInputKind>(ShellAction::VT_KEYBOARD_INPUT, Some(KeyboardInputKind::Up)).unwrap()}
   }
+  #[inline]
+  pub fn navigation_input(&self) -> NavigationInputKind {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<NavigationInputKind>(ShellAction::VT_NAVIGATION_INPUT, Some(NavigationInputKind::Up)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for ShellAction<'_> {
@@ -8882,6 +9093,7 @@ impl flatbuffers::Verifiable for ShellAction<'_> {
      .visit_field::<i64>("texture_id", Self::VT_TEXTURE_ID, false)?
      .visit_field::<u32>("workspace_id", Self::VT_WORKSPACE_ID, false)?
      .visit_field::<KeyboardInputKind>("keyboard_input", Self::VT_KEYBOARD_INPUT, false)?
+     .visit_field::<NavigationInputKind>("navigation_input", Self::VT_NAVIGATION_INPUT, false)?
      .finish();
     Ok(())
   }
@@ -8893,6 +9105,7 @@ pub struct ShellActionArgs {
     pub texture_id: i64,
     pub workspace_id: u32,
     pub keyboard_input: KeyboardInputKind,
+    pub navigation_input: NavigationInputKind,
 }
 impl<'a> Default for ShellActionArgs {
   #[inline]
@@ -8904,6 +9117,7 @@ impl<'a> Default for ShellActionArgs {
       texture_id: 0,
       workspace_id: 1,
       keyboard_input: KeyboardInputKind::Up,
+      navigation_input: NavigationInputKind::Up,
     }
   }
 }
@@ -8938,6 +9152,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellActionBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<KeyboardInputKind>(ShellAction::VT_KEYBOARD_INPUT, keyboard_input, KeyboardInputKind::Up);
   }
   #[inline]
+  pub fn add_navigation_input(&mut self, navigation_input: NavigationInputKind) {
+    self.fbb_.push_slot::<NavigationInputKind>(ShellAction::VT_NAVIGATION_INPUT, navigation_input, NavigationInputKind::Up);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ShellActionBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ShellActionBuilder {
@@ -8961,6 +9179,7 @@ impl core::fmt::Debug for ShellAction<'_> {
       ds.field("texture_id", &self.texture_id());
       ds.field("workspace_id", &self.workspace_id());
       ds.field("keyboard_input", &self.keyboard_input());
+      ds.field("navigation_input", &self.navigation_input());
       ds.finish()
   }
 }
@@ -9990,6 +10209,103 @@ impl core::fmt::Debug for KeyboardCommand<'_> {
       ds.field("replaced", &self.replaced());
       ds.field("candidate_count", &self.candidate_count());
       ds.field("candidate_index", &self.candidate_index());
+      ds.finish()
+  }
+}
+pub enum ShellNavigationStateOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ShellNavigationState<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for ShellNavigationState<'a> {
+  type Inner = ShellNavigationState<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ShellNavigationState<'a> {
+  pub const VT_SURFACE: flatbuffers::VOffsetT = 4;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    ShellNavigationState { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ShellNavigationStateArgs
+  ) -> flatbuffers::WIPOffset<ShellNavigationState<'bldr>> {
+    let mut builder = ShellNavigationStateBuilder::new(_fbb);
+    builder.add_surface(args.surface);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn surface(&self) -> ShellNavigationSurface {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<ShellNavigationSurface>(ShellNavigationState::VT_SURFACE, Some(ShellNavigationSurface::None)).unwrap()}
+  }
+}
+
+impl flatbuffers::Verifiable for ShellNavigationState<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<ShellNavigationSurface>("surface", Self::VT_SURFACE, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ShellNavigationStateArgs {
+    pub surface: ShellNavigationSurface,
+}
+impl<'a> Default for ShellNavigationStateArgs {
+  #[inline]
+  fn default() -> Self {
+    ShellNavigationStateArgs {
+      surface: ShellNavigationSurface::None,
+    }
+  }
+}
+
+pub struct ShellNavigationStateBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellNavigationStateBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_surface(&mut self, surface: ShellNavigationSurface) {
+    self.fbb_.push_slot::<ShellNavigationSurface>(ShellNavigationState::VT_SURFACE, surface, ShellNavigationSurface::None);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ShellNavigationStateBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ShellNavigationStateBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<ShellNavigationState<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for ShellNavigationState<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("ShellNavigationState");
+      ds.field("surface", &self.surface());
       ds.finish()
   }
 }
@@ -17080,6 +17396,21 @@ impl<'a> Envelope<'a> {
     }
   }
 
+  #[inline]
+  #[allow(non_snake_case)]
+  pub fn payload_as_shell_navigation_state(&self) -> Option<ShellNavigationState<'a>> {
+    if self.payload_type() == Payload::ShellNavigationState {
+      self.payload().map(|t| {
+       // Safety:
+       // Created from a valid Table for this object
+       // Which contains a valid union in this slot
+       unsafe { ShellNavigationState::init_from_table(t) }
+     })
+    } else {
+      None
+    }
+  }
+
 }
 
 impl flatbuffers::Verifiable for Envelope<'_> {
@@ -17122,6 +17453,7 @@ impl flatbuffers::Verifiable for Envelope<'_> {
           Payload::PluginWindowRules => v.verify_union_variant::<flatbuffers::ForwardsUOffset<PluginWindowRules>>("Payload::PluginWindowRules", pos),
           Payload::WidgetRequest => v.verify_union_variant::<flatbuffers::ForwardsUOffset<WidgetRequest>>("Payload::WidgetRequest", pos),
           Payload::WidgetEvent => v.verify_union_variant::<flatbuffers::ForwardsUOffset<WidgetEvent>>("Payload::WidgetEvent", pos),
+          Payload::ShellNavigationState => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ShellNavigationState>>("Payload::ShellNavigationState", pos),
           _ => Ok(()),
         }
      })?
@@ -17388,6 +17720,13 @@ impl core::fmt::Debug for Envelope<'_> {
         },
         Payload::WidgetEvent => {
           if let Some(x) = self.payload_as_widget_event() {
+            ds.field("payload", &x)
+          } else {
+            ds.field("payload", &"InvalidFlatbuffer: Union discriminant does not match value.")
+          }
+        },
+        Payload::ShellNavigationState => {
+          if let Some(x) = self.payload_as_shell_navigation_state() {
             ds.field("payload", &x)
           } else {
             ds.field("payload", &"InvalidFlatbuffer: Union discriminant does not match value.")

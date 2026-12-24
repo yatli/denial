@@ -733,6 +733,11 @@ class DenialBridge {
   void reportKeyboardCandidates(int count, int index) =>
       _input.reportKeyboardCandidates(count, index);
 
+  /// Tells the compositor which mobile surface a navigation input would go
+  /// to: none, Home (including its app drawer) or Recents.
+  void reportShellNavigationSurface(DenialShellNavigationSurface surface) =>
+      _input.reportShellNavigationSurface(surface);
+
   void pressKeyboardKey(String key) => _input.pressKeyboardKey(key);
 
   void releaseKeyboardKey(String key) => _input.releaseKeyboardKey(key);

@@ -174,6 +174,8 @@ enum Command {
     KeyboardState,
     KeyboardToggle,
     KeyboardInput(String),
+    NavigationState,
+    NavigationInput(String),
 }
 
 impl Options {
@@ -344,6 +346,17 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
             }
             other => Err(CliError::usage(format!(
                 "unknown keyboard input {other:?}; expected up, down, left, right, select, backspace, space, shift, enter, dismiss, candidate_prev or candidate_next"
+            ))),
+        },
+        ["navigation"] | ["navigation", "state"] | ["navigation", "status"] => {
+            Ok(Command::NavigationState)
+        }
+        ["navigation", "input", value] => match *value {
+            name @ ("up" | "down" | "left" | "right" | "select" | "back" | "kill") => {
+                Ok(Command::NavigationInput(name.to_owned()))
+            }
+            other => Err(CliError::usage(format!(
+                "unknown navigation input {other:?}; expected up, down, left, right, select, back or kill"
             ))),
         },
         _ => Err(CliError::usage(format!(
@@ -534,6 +547,21 @@ fn execute(client: &mut ControlClient, options: &Options) -> Result<(), CliError
         }
         Command::KeyboardInput(input) => {
             let response = client.request("shell.keyboard.input", json!({"input": input}))?;
+            if options.json {
+                print_json(&response.result)?;
+            }
+        }
+        Command::NavigationState => {
+            let response = client.request("shell.navigation.state", Value::Null)?;
+            if options.json {
+                print_json(&response.result)?;
+            } else {
+                let surface = response.result["surface"].as_str().unwrap_or("none");
+                println!("navigation: {surface}");
+            }
+        }
+        Command::NavigationInput(input) => {
+            let response = client.request("shell.navigation.input", json!({"input": input}))?;
             if options.json {
                 print_json(&response.result)?;
             }
@@ -2018,6 +2046,10 @@ Commands:
   keyboard input INPUT           Send one input to the visible software keyboard:
                                  up, down, left, right, select, backspace, space,
                                  shift, enter, dismiss, candidate_prev or candidate_next
+  navigation [state]             Show the mobile shell navigation surface
+                                 (none, home or recents)
+  navigation input INPUT         Send one input to Home/app drawer or Recents:
+                                 up, down, left, right, select, back or kill
   ui status                      Show detailed Flutter runtime state
   ui setup [PATH]                Create, prepare and start an editable Denial UI
   ui workspace PATH              Select a Flutter source workspace
@@ -2092,6 +2124,17 @@ mod windows_command_tests {
         ));
         assert!(
             Options::parse(["keyboard", "input", "bogus"].map(OsString::from)).is_err()
+        );
+        assert!(matches!(
+            parse(&["navigation"]).command,
+            Command::NavigationState
+        ));
+        assert!(matches!(
+            parse(&["navigation", "input", "select"]).command,
+            Command::NavigationInput(input) if input == "select"
+        ));
+        assert!(
+            Options::parse(["navigation", "input", "bogus"].map(OsString::from)).is_err()
         );
     }
 }

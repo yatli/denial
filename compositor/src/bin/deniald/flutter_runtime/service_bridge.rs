@@ -36,6 +36,10 @@ impl FlutterRuntime {
         self.wire.drain_keyboard_commands()
     }
 
+    pub fn take_navigation_surface(&mut self) -> Option<wire::ShellNavigationSurface> {
+        self.wire.take_navigation_surface()
+    }
+
     pub fn take_text_prediction_request(&mut self) -> Option<wire::TextPredictionRequest> {
         self.wire.take_text_prediction_request()
     }

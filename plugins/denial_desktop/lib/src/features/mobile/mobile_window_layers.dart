@@ -1,6 +1,7 @@
 import 'package:denial_desktop/src/state/mobile_split_state.dart';
 import 'package:denial_desktop/src/state/reference_shell_controller.dart';
 import 'package:denial_desktop/src/state/reference_shell_presentation.dart';
+import 'package:denial_desktop/src/state/shell_navigation.dart';
 
 import 'package:denial_flutter_sdk/models.dart'
     show DenialSplitDivider, DenialWindow;
@@ -117,6 +118,9 @@ class MobileAppDeckLayer extends ConsumerWidget {
     final recents = ref.watch(
       referenceShellProvider.select((state) => state.overviewVisible),
     );
+    final focusedCardId = ref.watch(
+      shellNavigationFocusProvider.select((focus) => focus.recentsCardId),
+    );
     final locked = ref.watch(
       referenceShellProvider.select((state) => state.lockLayerVisible),
     );
@@ -168,6 +172,7 @@ class MobileAppDeckLayer extends ConsumerWidget {
       onHoldActivated: haptics.pulse,
       onDropTargetTick: haptics.tick,
       onSplitCreatedHaptic: haptics.heavyClick,
+      focusedCardId: focusedCardId,
     );
   }
 }

@@ -18,6 +18,7 @@ import '../models/keyboard_configuration.dart';
 import '../models/shortcut_configuration.dart';
 import '../models/system_tray_item.dart' as tray_model;
 import '../models/denial_pet.dart';
+import 'denial_bridge_models.dart';
 import '../models/denial_split_divider.dart';
 import '../models/denial_widget.dart';
 import '../models/denial_window.dart';
@@ -1147,6 +1148,22 @@ class DenialWireCodec {
         kind: generated.KeyboardCommandKind.Candidates,
         candidateCount: count,
         candidateIndex: index,
+      ),
+    );
+  }
+
+  Uint8List encodeShellNavigationState(DenialShellNavigationSurface surface) {
+    return _encodeEnvelope(
+      generated.PayloadTypeId.ShellNavigationState,
+      generated.ShellNavigationStateObjectBuilder(
+        surface: switch (surface) {
+          DenialShellNavigationSurface.none =>
+            generated.ShellNavigationSurface.None,
+          DenialShellNavigationSurface.home =>
+            generated.ShellNavigationSurface.Home,
+          DenialShellNavigationSurface.recents =>
+            generated.ShellNavigationSurface.Recents,
+        },
       ),
     );
   }

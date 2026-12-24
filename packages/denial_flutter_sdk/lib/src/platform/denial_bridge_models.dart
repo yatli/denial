@@ -33,7 +33,18 @@ enum DenialShellAction {
   /// One gamepad or keyboard-driven input for the visible software keyboard;
   /// [DenialShellActionEvent.keyboardInput] names which.
   keyboardInput,
+
+  /// One gamepad or keyboard-driven input for mobile Home/app drawer or
+  /// Recents; [DenialShellActionEvent.navigationInput] names which.
+  navigationInput,
 }
+
+/// One gamepad or keyboard-driven action on mobile Home/app drawer or Recents.
+enum DenialShellNavigationInput { up, down, left, right, select, back, kill }
+
+/// Which mobile shell surface is showing: none, Home (including its app
+/// drawer), or Recents.
+enum DenialShellNavigationSurface { none, home, recents }
 
 /// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
 enum DenialShellKeyboardInput {
@@ -59,6 +70,7 @@ class DenialShellActionEvent {
     required this.textureId,
     required this.workspaceId,
     this.keyboardInput,
+    this.navigationInput,
   });
 
   final DenialShellAction action;
@@ -69,6 +81,9 @@ class DenialShellActionEvent {
 
   /// Which input [DenialShellAction.keyboardInput] carries; null otherwise.
   final DenialShellKeyboardInput? keyboardInput;
+
+  /// Which input [DenialShellAction.navigationInput] carries; null otherwise.
+  final DenialShellNavigationInput? navigationInput;
 }
 
 // The bridge and services share these immutable snapshots without remapping.

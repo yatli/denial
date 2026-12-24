@@ -1,5 +1,7 @@
 import 'package:denial_desktop/src/state/notification_groups.dart';
 import 'package:denial_desktop/src/state/reference_shell_controller.dart';
+import 'package:denial_desktop/src/state/reference_shell_state.dart';
+import 'package:denial_desktop/src/state/shell_navigation.dart';
 import 'package:denial_desktop/src/widgets/notification_open.dart';
 import 'package:denial_desktop/src/state/phone_desk.dart';
 import 'package:denial_desktop/src/state/reference_shell_profile.dart';
@@ -14,7 +16,13 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:denial_flutter_sdk/input.dart'
     show shellClientPointerPressesProvider;
 import 'package:denial_flutter_sdk/platform.dart'
-    show DenialShellAction, DenialShellActionEvent, DenialShellKeyboardInput;
+    show
+        DenialShellAction,
+        DenialShellActionEvent,
+        DenialShellKeyboardInput,
+        DenialShellNavigationInput,
+        DenialShellNavigationSurface;
+import 'package:denial_flutter_sdk/motion.dart' show ShellSprings;
 import 'package:denial_flutter_sdk/popups.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/settings.dart';
@@ -75,6 +83,9 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     if (oldWidget.mobilePresentation != widget.mobilePresentation ||
         oldWidget.deskBeside != widget.deskBeside) {
       _schedulePowerSync(ref.read(shellSettingsProvider).power);
+      _reportNavigationSurface(
+        _navigationSurfaceFor(ref.read(referenceShellProvider)),
+      );
     }
   }
 
@@ -123,6 +134,23 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
             showPowerSessionSurface(ref);
           }
         });
+    ref.listenManual(referenceShellProvider.select(_navigationSurfaceFor), (
+      previous,
+      surface,
+    ) {
+      _reportNavigationSurface(surface);
+      if (surface == DenialShellNavigationSurface.recents) {
+        _ensureRecentsFocus();
+      } else if (previous == DenialShellNavigationSurface.recents) {
+        ref.read(shellNavigationFocusProvider.notifier).setRecentsFocus(null);
+      }
+    });
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      _reportNavigationSurface(
+        _navigationSurfaceFor(ref.read(referenceShellProvider)),
+      );
+    });
     _shellActions = ref.read(denialBridgeProvider).shellActions.listen((event) {
       if (!mounted) {
         return;
@@ -140,6 +168,11 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
               ref.read(referenceShellProvider.notifier).dismissEdgePanel();
             }
           }
+        case DenialShellAction.navigationInput:
+          final input = event.navigationInput;
+          if (input != null) {
+            _handleNavigationInput(input);
+          }
         case DenialShellAction.applications
             when widget.mobilePresentation && !widget.deskBeside:
           ref.read(referenceShellProvider.notifier).goHome();
@@ -155,6 +188,110 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           break;
       }
     });
+  }
+
+  DenialShellNavigationSurface _navigationSurfaceFor(
+    ReferenceShellState state,
+  ) {
+    if (!widget.mobilePresentation || widget.deskBeside) {
+      return DenialShellNavigationSurface.none;
+    }
+    if (state.lockLayerVisible || state.quickSettingsEngaged) {
+      return DenialShellNavigationSurface.none;
+    }
+    if (state.overviewVisible) return DenialShellNavigationSurface.recents;
+    final home = state.primaryWindow == null || state.homeTransitionActive;
+    if (home &&
+        !state.launchTransitionActive &&
+        state.gesture == GestureDragPhase.idle) {
+      return DenialShellNavigationSurface.home;
+    }
+    return DenialShellNavigationSurface.none;
+  }
+
+  void _reportNavigationSurface(DenialShellNavigationSurface surface) {
+    ref.read(denialBridgeProvider).reportShellNavigationSurface(surface);
+  }
+
+  void _ensureRecentsFocus() {
+    final state = ref.read(referenceShellProvider);
+    final controller = ref.read(referenceShellProvider.notifier);
+    final order = [
+      for (final id in controller.deck.order) ?state.deckCardsById[id],
+    ];
+    if (order.isEmpty) return;
+    final focus = ref.read(shellNavigationFocusProvider.notifier);
+    final current = ref.read(shellNavigationFocusProvider).recentsCardId;
+    if (order.any((card) => card.id == current)) return;
+    final index = controller.deck.row.target.round().clamp(0, order.length - 1);
+    focus.setRecentsFocus(order[index].id);
+  }
+
+  void _handleNavigationInput(DenialShellNavigationInput input) {
+    final state = ref.read(referenceShellProvider);
+    if (state.edgePanelVisible) return;
+    if (widget.mobilePresentation &&
+        !widget.deskBeside &&
+        state.overviewVisible) {
+      _handleRecentsNavigation(input);
+    } else {
+      ref.read(shellNavigationInputProvider).send(input);
+    }
+  }
+
+  void _handleRecentsNavigation(DenialShellNavigationInput input) {
+    final state = ref.read(referenceShellProvider);
+    final controller = ref.read(referenceShellProvider.notifier);
+    final focus = ref.read(shellNavigationFocusProvider.notifier);
+    final order = [
+      for (final id in controller.deck.order) ?state.deckCardsById[id],
+    ];
+    if (order.isEmpty) {
+      if (input == DenialShellNavigationInput.back) controller.closeOverview();
+      return;
+    }
+    var index = order.indexWhere(
+      (card) => card.id == ref.read(shellNavigationFocusProvider).recentsCardId,
+    );
+    if (index < 0) {
+      index = controller.deck.row.target.round().clamp(0, order.length - 1);
+      focus.setRecentsFocus(order[index].id);
+    }
+    switch (input) {
+      case DenialShellNavigationInput.left:
+      case DenialShellNavigationInput.right:
+        final next = wrapNavigationStep(
+          index,
+          order.length,
+          input == DenialShellNavigationInput.left ? -1 : 1,
+        );
+        focus.setRecentsFocus(order[next].id);
+        if (!controller.deck.row.held) {
+          controller.deck.row.settle(next.toDouble(), ShellSprings.appStrip);
+        }
+      case DenialShellNavigationInput.select:
+        final card = order[index];
+        focus.setRecentsFocus(null);
+        controller.openCardFromRecents(card);
+      case DenialShellNavigationInput.back:
+        focus.setRecentsFocus(null);
+        controller.closeOverview();
+      case DenialShellNavigationInput.kill:
+        final card = order[index];
+        controller.dismissCardFromRecents(card);
+        final remaining = [
+          for (final id in controller.deck.order)
+            ?ref.read(referenceShellProvider).deckCardsById[id],
+        ];
+        focus.setRecentsFocus(
+          remaining.isEmpty
+              ? null
+              : remaining[index.clamp(0, remaining.length - 1)].id,
+        );
+      case DenialShellNavigationInput.up:
+      case DenialShellNavigationInput.down:
+        break;
+    }
   }
 
   @override

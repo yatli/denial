@@ -133,6 +133,8 @@ final class BridgeEventsClient {
           wire.ShellActionKind.ToggleKeyboard =>
             DenialShellAction.toggleKeyboard,
           wire.ShellActionKind.KeyboardInput => DenialShellAction.keyboardInput,
+          wire.ShellActionKind.NavigationInput =>
+            DenialShellAction.navigationInput,
         };
         final keyboardInput =
             payload.action == wire.ShellActionKind.KeyboardInput
@@ -156,6 +158,24 @@ final class BridgeEventsClient {
                   DenialShellKeyboardInput.candidateNext,
               }
             : null;
+        final navigationInput =
+            payload.action == wire.ShellActionKind.NavigationInput
+            ? switch (payload.navigationInput) {
+                wire.NavigationInputKind.Up => DenialShellNavigationInput.up,
+                wire.NavigationInputKind.Down =>
+                  DenialShellNavigationInput.down,
+                wire.NavigationInputKind.Left =>
+                  DenialShellNavigationInput.left,
+                wire.NavigationInputKind.Right =>
+                  DenialShellNavigationInput.right,
+                wire.NavigationInputKind.Select =>
+                  DenialShellNavigationInput.select,
+                wire.NavigationInputKind.Back =>
+                  DenialShellNavigationInput.back,
+                wire.NavigationInputKind.Kill =>
+                  DenialShellNavigationInput.kill,
+              }
+            : null;
         if (!_shellActions.isClosed) {
           _shellActions.add(
             DenialShellActionEvent(
@@ -171,6 +191,7 @@ final class BridgeEventsClient {
                   ? payload.workspaceId
                   : null,
               keyboardInput: keyboardInput,
+              navigationInput: navigationInput,
             ),
           );
         }

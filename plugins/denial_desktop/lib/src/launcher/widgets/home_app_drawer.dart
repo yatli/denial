@@ -16,6 +16,8 @@ import 'package:denial_flutter_sdk/applications.dart';
 import 'package:denial_flutter_sdk/effects.dart';
 import 'package:denial_flutter_sdk/localization.dart';
 import 'package:denial_flutter_sdk/motion.dart';
+import 'package:denial_flutter_sdk/platform.dart'
+    show DenialShellNavigationInput;
 import 'package:denial_flutter_sdk/rendering.dart' show CompositedTranslation;
 import 'package:denial_flutter_sdk/shell_theme.dart';
 import 'package:denial_flutter_sdk/tokens.dart';
@@ -23,6 +25,7 @@ import 'package:denial_flutter_sdk/tokens.dart';
 import '../../state/osk_shape.dart';
 import '../../state/reference_shell_controller.dart';
 import '../../state/reference_shell_metrics.dart';
+import '../../state/shell_navigation.dart';
 import '../../widgets/edge_panel_layer.dart' show KeyboardRide;
 import '../../widgets/mobile_ui_metrics.dart';
 import '../home_drawer_reflow.dart';
@@ -53,6 +56,7 @@ class HomeAppDrawer extends ConsumerStatefulWidget {
     required this.onHold,
     required this.onDrag,
     required this.onDragEnd,
+    this.onClose,
   });
 
   final Animation<double> openness;
@@ -74,6 +78,7 @@ class HomeAppDrawer extends ConsumerStatefulWidget {
 
   /// The release's downward velocity, in logical pixels per second.
   final ValueChanged<double> onDragEnd;
+  final VoidCallback? onClose;
 
   @override
   ConsumerState<HomeAppDrawer> createState() => _HomeAppDrawerState();
@@ -134,10 +139,17 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
 
   /// The finger came down on the search field, and where.
   Offset? _barDown;
+  StreamSubscription<DenialShellNavigationInput>? _navigationSubscription;
+  List<HomeGridItem> _visibleApps = const [];
+  String? _drawerFocusId;
 
   @override
   void initState() {
     super.initState();
+    _navigationSubscription = ref
+        .read(shellNavigationInputProvider)
+        .inputs
+        .listen(_handleNavigationInput);
     _reflowProgress = MotionController(
       vsync: this,
       value: 1,
@@ -257,6 +269,78 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     });
   }
 
+  void _handleNavigationInput(DenialShellNavigationInput input) {
+    if (!mounted || _offstage || widget.openness.value <= 0.4) return;
+    final apps = _visibleApps;
+    if (apps.isEmpty) return;
+    final focus = ref.read(shellNavigationFocusProvider.notifier);
+    var index = apps.indexWhere(
+      (app) => app.id == ref.read(shellNavigationFocusProvider).drawerFocusId,
+    );
+    if (index < 0) {
+      focus.setDrawerFocus(apps.first.id);
+      if (input != DenialShellNavigationInput.select) return;
+      index = 0;
+    }
+    switch (input) {
+      case DenialShellNavigationInput.up:
+      case DenialShellNavigationInput.down:
+      case DenialShellNavigationInput.left:
+      case DenialShellNavigationInput.right:
+        final next = gridNavigationStep(
+          current: index,
+          length: apps.length,
+          columns: widget.columns,
+          dx: input == DenialShellNavigationInput.left
+              ? -1
+              : input == DenialShellNavigationInput.right
+              ? 1
+              : 0,
+          dy: input == DenialShellNavigationInput.up
+              ? -1
+              : input == DenialShellNavigationInput.down
+              ? 1
+              : 0,
+        );
+        focus.setDrawerFocus(apps[next].id);
+        _revealTile(next);
+      case DenialShellNavigationInput.select:
+        final metrics = _metrics;
+        final box = context.findRenderObject();
+        if (metrics == null || box is! RenderBox || !box.hasSize) return;
+        final scroll = _scroll.hasClients ? _scroll.offset : 0.0;
+        final tile = metrics
+            .tileAt(index)
+            .translate(0, -scroll)
+            .shift(box.localToGlobal(_translation.value));
+        _launch(apps[index], HomeTileMetrics.iconRectIn(tile));
+      case DenialShellNavigationInput.back:
+        widget.onClose?.call();
+      case DenialShellNavigationInput.kill:
+        break;
+    }
+  }
+
+  void _revealTile(int index) {
+    final metrics = _metrics;
+    if (metrics == null || !_scroll.hasClients) return;
+    final tile = metrics.tileAt(index);
+    final position = _scroll.position;
+    final viewport = position.viewportDimension;
+    if (tile.top < position.pixels) {
+      _scroll.jumpTo(
+        tile.top.clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+    } else if (tile.bottom > position.pixels + viewport) {
+      _scroll.jumpTo(
+        (tile.bottom - viewport).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+    }
+  }
+
   void _launch(HomeGridItem app, Rect iconRect) {
     _endSearch(slides: true);
     widget.onLaunch(app, iconRect);
@@ -298,6 +382,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
 
   @override
   void dispose() {
+    unawaited(_navigationSubscription?.cancel());
     widget.openness.removeListener(_syncOpenness);
     if (_holdsKeyboard || _searchFocus.hasFocus) {
       final shell = _shell;
@@ -364,6 +449,10 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     final padding = MediaQuery.viewPaddingOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final apps = _foundFor(_appsFor(context));
+    _visibleApps = apps;
+    _drawerFocusId = ref.watch(
+      shellNavigationFocusProvider.select((focus) => focus.drawerFocusId),
+    );
     final keyboardUp =
         ref.watch(
           referenceShellProvider.select(
@@ -496,6 +585,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                       scale: () => _reflow.scaleOf(app.id),
                       child: _DrawerTile(
                         app: app,
+                        focused: app.id == _drawerFocusId,
                         onLaunch: _launch,
                         onHold: _hold,
                       ),
@@ -739,11 +829,13 @@ class _SheetPullPhysics extends ClampingScrollPhysics {
 class _DrawerTile extends StatelessWidget {
   const _DrawerTile({
     required this.app,
+    required this.focused,
     required this.onLaunch,
     required this.onHold,
   });
 
   final HomeGridItem app;
+  final bool focused;
   final void Function(HomeGridItem app, Rect iconRect) onLaunch;
   final void Function(HomeGridItem app, Rect tileRect, Offset global) onHold;
 
@@ -783,7 +875,27 @@ class _DrawerTile extends StatelessWidget {
               },
             ),
       },
-      child: HomeGridItemCard(item: app, allowMerge: false),
+      child: focused
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                HomeGridItemCard(item: app, allowMerge: false),
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: ShellTheme.of(context).accentPalette.primary
+                          .withValues(alpha: 0.12),
+                      border: Border.all(
+                        color: ShellTheme.of(context).accentPalette.primary,
+                        width: 3,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : HomeGridItemCard(item: app, allowMerge: false),
     );
   }
 }

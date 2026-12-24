@@ -631,6 +631,7 @@ pub(super) enum ShellControlCommand {
     EditLockScreen,
     ToggleKeyboard,
     KeyboardInput(super::wire::KeyboardInput),
+    NavigationInput(super::wire::NavigationInput),
 }
 
 /// What the shell reported about its on-screen keyboard: whether the
@@ -660,6 +661,13 @@ impl Default for ShellKeyboardState {
 pub(super) struct PendingShellControl {
     pub(super) command: ShellControlCommand,
     reply: mpsc::SyncSender<ShellControlReply>,
+}
+
+/// What `shell.navigation.state` reports: the mobile shell surface a
+/// navigation input would go to.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+pub(super) struct ShellNavigationState {
+    pub(super) surface: super::wire::ShellNavigationSurface,
 }
 
 impl PendingShellControl {
@@ -874,6 +882,9 @@ pub(super) enum ControlEvent {
     /// `shell.keyboard.state`: what the shell last reported about its
     /// on-screen keyboard, read on the main loop.
     ShellKeyboard(mpsc::SyncSender<ShellKeyboardState>),
+    /// `shell.navigation.state`: the mobile shell navigation surface, read
+    /// on the main loop.
+    ShellNavigation(mpsc::SyncSender<ShellNavigationState>),
     /// Show the color tuning editor.
     OpenColorTuning,
     /// Show it again once the shell restarted for the desktop look.
@@ -900,6 +911,12 @@ struct RequestEnvelope {
 #[serde(deny_unknown_fields)]
 struct KeyboardInputParams {
     input: super::wire::KeyboardInput,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NavigationInputParams {
+    input: super::wire::NavigationInput,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2336,6 +2353,19 @@ fn handle_connection(
             }
         }
         "shell.keyboard.state" => shell_keyboard_state(request.id, events),
+        "shell.navigation.input" => {
+            match serde_json::from_value::<NavigationInputParams>(request.params) {
+                Ok(params) => queue_shell_control(
+                    request.id,
+                    ShellControlCommand::NavigationInput(params.input),
+                    events,
+                ),
+                Err(error) => {
+                    error_response(Some(request.id), "invalid_params", error.to_string())
+                }
+            }
+        }
+        "shell.navigation.state" => shell_navigation_state(request.id, events),
         "settings.document.get" => {
             queue_settings(request.id, SettingsControlCommand::ReadDocument, events)
         }
@@ -3037,6 +3067,36 @@ fn shell_keyboard_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
     }
 }
 
+fn shell_navigation_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
+    let (reply, result) = mpsc::sync_channel(1);
+    match events.try_send(ControlEvent::ShellNavigation(reply)) {
+        Err(mpsc::TrySendError::Full(_)) => {
+            return error_response(Some(id), "busy", "the compositor control queue is full");
+        }
+        Err(mpsc::TrySendError::Disconnected(_)) => {
+            return error_response(
+                Some(id),
+                "unavailable",
+                "the compositor control queue is unavailable",
+            );
+        }
+        Ok(()) => {}
+    }
+    match result.recv_timeout(SHELL_COMMAND_TIMEOUT) {
+        Ok(state) => success_response(id, state),
+        Err(mpsc::RecvTimeoutError::Timeout) => error_response(
+            Some(id),
+            "timeout",
+            "the compositor did not read its navigation state in time",
+        ),
+        Err(mpsc::RecvTimeoutError::Disconnected) => error_response(
+            Some(id),
+            "unavailable",
+            "the compositor stopped before reading its navigation state",
+        ),
+    }
+}
+
 /// How long `windows.get` waits for the CPU hints to name the game's floors.
 const GAME_REPORT_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -3436,8 +3496,8 @@ mod shortcut_recording_tests {
 
 #[cfg(test)]
 mod keyboard_input_tests {
-    use super::KeyboardInputParams;
-    use crate::wire::KeyboardInput;
+    use super::{KeyboardInputParams, NavigationInputParams};
+    use crate::wire::{KeyboardInput, NavigationInput};
 
     #[test]
     fn keyboard_input_params_name_one_known_input() {
@@ -3450,6 +3510,25 @@ mod keyboard_input_tests {
         );
         assert!(
             serde_json::from_value::<KeyboardInputParams>(
+                serde_json::json!({"input": "up", "extra": 1})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn navigation_input_params_name_one_known_input() {
+        let parsed: NavigationInputParams =
+            serde_json::from_value(serde_json::json!({"input": "kill"})).unwrap();
+        assert_eq!(parsed.input, NavigationInput::Kill);
+        assert!(
+            serde_json::from_value::<NavigationInputParams>(
+                serde_json::json!({"input": "bogus"})
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<NavigationInputParams>(
                 serde_json::json!({"input": "up", "extra": 1})
             )
             .is_err()

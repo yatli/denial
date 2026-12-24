@@ -192,6 +192,7 @@ pub(super) struct RuntimeState {
     pub(super) sleep_transition: sleep_transition::SleepTransitionState,
     pub(super) idle_policy: idle_policy::IdlePolicy,
     pub(super) last_user_activity: Option<Instant>,
+    pub(super) navigation_surface: wire::ShellNavigationSurface,
     pub(super) power_button: idle_policy::PowerButton,
     /// KEY_WAKEUP was pressed since the last frame.
     pub(super) wake_key_pressed: bool,
@@ -291,6 +292,11 @@ impl RuntimeState {
                     .map(wayland_frontend::WaylandFrontend::shell_keyboard_state)
                     .unwrap_or_default();
                 let _ = reply.try_send(state);
+            }
+            ControlEvent::ShellNavigation(reply) => {
+                let _ = reply.try_send(output_control::ShellNavigationState {
+                    surface: self.navigation_surface,
+                });
             }
         }
     }
@@ -539,7 +545,9 @@ impl RuntimeState {
     fn run_shell_control(&mut self, command: ShellControlCommand) {
         if matches!(
             command,
-            ShellControlCommand::ToggleKeyboard | ShellControlCommand::KeyboardInput(_)
+            ShellControlCommand::ToggleKeyboard
+                | ShellControlCommand::KeyboardInput(_)
+                | ShellControlCommand::NavigationInput(_)
         ) {
             self.note_user_activity();
         }
@@ -555,6 +563,9 @@ impl RuntimeState {
             }
             ShellControlCommand::KeyboardInput(input) => {
                 self.queue_shell_action(wire::ShellAction::KeyboardInput(input), None);
+            }
+            ShellControlCommand::NavigationInput(input) => {
+                self.queue_shell_action(wire::ShellAction::NavigationInput(input), None);
             }
         }
     }
@@ -768,5 +779,22 @@ mod tests {
         assert!(other.last_user_activity.is_none());
         other.run_shell_control(ShellControlCommand::EditLockScreen);
         assert!(other.last_user_activity.is_none());
+    }
+
+    #[test]
+    fn shell_navigation_input_resets_the_idle_timer() {
+        let mut state = RuntimeState::default();
+        assert!(state.last_user_activity.is_none());
+        state.run_shell_control(ShellControlCommand::NavigationInput(
+            wire::NavigationInput::Select,
+        ));
+        assert!(state.last_user_activity.is_some());
+        assert!(matches!(
+            state.pending_shell_actions.back().map(|pending| pending.action),
+            Some(wire::ShellAction::NavigationInput(
+                wire::NavigationInput::Select
+            ))
+        ));
+        assert_eq!(state.navigation_surface, wire::ShellNavigationSurface::None);
     }
 }

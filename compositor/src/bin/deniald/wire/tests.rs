@@ -3448,3 +3448,69 @@ fn other_keyboard_commands_reject_candidate_fields() {
     let mut bridge = bridge();
     assert!(bridge.handle(builder.finished_data()).is_err());
 }
+
+#[test]
+fn navigation_shell_actions_encode_their_kind_and_input() {
+    let mut bridge = bridge();
+    for (action, input) in [
+        (NavigationInput::Up, fb::NavigationInputKind::Up),
+        (NavigationInput::Select, fb::NavigationInputKind::Select),
+        (NavigationInput::Back, fb::NavigationInputKind::Back),
+        (NavigationInput::Kill, fb::NavigationInputKind::Kill),
+    ] {
+        let bytes = bridge
+            .encode_shell_action(ShellAction::NavigationInput(action), None, None)
+            .unwrap();
+        let envelope = fb::root_as_envelope(bytes).unwrap();
+        assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
+        let payload = envelope.payload_as_shell_action().unwrap();
+        assert_eq!(payload.action(), fb::ShellActionKind::NavigationInput);
+        assert_eq!(payload.navigation_input(), input);
+    }
+}
+
+#[test]
+fn navigation_input_names_match_the_control_schema() {
+    for (name, input) in [
+        ("up", NavigationInput::Up),
+        ("down", NavigationInput::Down),
+        ("left", NavigationInput::Left),
+        ("right", NavigationInput::Right),
+        ("select", NavigationInput::Select),
+        ("back", NavigationInput::Back),
+        ("kill", NavigationInput::Kill),
+    ] {
+        let parsed: NavigationInput = serde_json::from_value(serde_json::json!(name)).unwrap();
+        assert_eq!(parsed, input);
+    }
+    assert!(serde_json::from_value::<NavigationInput>(serde_json::json!("bogus")).is_err());
+}
+
+#[test]
+fn shell_navigation_state_decodes_and_takes_surface() {
+    for (wire, surface) in [
+        (fb::ShellNavigationSurface::Home, ShellNavigationSurface::Home),
+        (fb::ShellNavigationSurface::Recents, ShellNavigationSurface::Recents),
+        (fb::ShellNavigationSurface::None, ShellNavigationSurface::None),
+    ] {
+        let mut builder = FlatBufferBuilder::new();
+        let state = fb::ShellNavigationState::create(
+            &mut builder,
+            &fb::ShellNavigationStateArgs { surface: wire },
+        );
+        let envelope = fb::Envelope::create(
+            &mut builder,
+            &fb::EnvelopeArgs {
+                protocol_version: PROTOCOL_VERSION,
+                sequence: 1,
+                payload_type: fb::Payload::ShellNavigationState,
+                payload: Some(state.as_union_value()),
+                ..Default::default()
+            },
+        );
+        fb::finish_envelope_buffer(&mut builder, envelope);
+        let mut bridge = bridge();
+        bridge.handle(builder.finished_data()).unwrap();
+        assert_eq!(bridge.take_navigation_surface(), Some(surface));
+    }
+}
