@@ -531,6 +531,7 @@ pub enum ShellAction {
     LockScreenEditor,
     ToggleKeyboard,
     KeyboardInput(KeyboardInput),
+    NavigationInput(NavigationInput),
 }
 
 /// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
@@ -551,6 +552,54 @@ pub enum KeyboardInput {
     CandidatePrev,
     #[serde(rename = "candidate_next")]
     CandidateNext,
+}
+
+/// One D-pad or button action on mobile Home/app drawer or Recents.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NavigationInput {
+    Up,
+    Down,
+    Left,
+    Right,
+    Select,
+    Back,
+    Kill,
+}
+
+impl NavigationInput {
+    fn wire(self) -> fb::NavigationInputKind {
+        match self {
+            Self::Up => fb::NavigationInputKind::Up,
+            Self::Down => fb::NavigationInputKind::Down,
+            Self::Left => fb::NavigationInputKind::Left,
+            Self::Right => fb::NavigationInputKind::Right,
+            Self::Select => fb::NavigationInputKind::Select,
+            Self::Back => fb::NavigationInputKind::Back,
+            Self::Kill => fb::NavigationInputKind::Kill,
+        }
+    }
+}
+
+/// The mobile shell surface a navigation input goes to.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShellNavigationSurface {
+    #[default]
+    None,
+    Home,
+    Recents,
+}
+
+impl ShellNavigationSurface {
+    fn from_wire(surface: fb::ShellNavigationSurface) -> Option<Self> {
+        match surface {
+            fb::ShellNavigationSurface::None => Some(Self::None),
+            fb::ShellNavigationSurface::Home => Some(Self::Home),
+            fb::ShellNavigationSurface::Recents => Some(Self::Recents),
+            _ => None,
+        }
+    }
 }
 
 impl KeyboardInput {
@@ -611,6 +660,7 @@ impl ShellAction {
             Self::LockScreenEditor => fb::ShellActionKind::LockScreenEditor,
             Self::ToggleKeyboard => fb::ShellActionKind::ToggleKeyboard,
             Self::KeyboardInput(_) => fb::ShellActionKind::KeyboardInput,
+            Self::NavigationInput(_) => fb::ShellActionKind::NavigationInput,
         }
     }
 
@@ -618,6 +668,13 @@ impl ShellAction {
         match self {
             Self::KeyboardInput(input) => input.wire(),
             _ => fb::KeyboardInputKind::Up,
+        }
+    }
+
+    fn wire_navigation_input(self) -> fb::NavigationInputKind {
+        match self {
+            Self::NavigationInput(input) => input.wire(),
+            _ => fb::NavigationInputKind::Up,
         }
     }
 }
@@ -1291,6 +1348,7 @@ pub struct WireBridge {
     snapshot_surface_layers_scratch: Vec<WIPOffset<fb::SurfaceLayer<'static>>>,
     pending_window_commands: VecDeque<WindowCommand>,
     pending_keyboard_commands: VecDeque<KeyboardCommand>,
+    pending_navigation_surface: Option<ShellNavigationSurface>,
     pending_text_prediction: Option<TextPredictionRequest>,
     pending_notification_commands: VecDeque<NotificationCommand>,
     pending_xembed_tray_commands: VecDeque<XEmbedTrayCommand>,
@@ -1346,6 +1404,7 @@ impl WireBridge {
             snapshot_surface_layers_scratch: Vec::new(),
             pending_window_commands: VecDeque::new(),
             pending_keyboard_commands: VecDeque::new(),
+            pending_navigation_surface: None,
             pending_text_prediction: None,
             pending_notification_commands: VecDeque::new(),
             pending_xembed_tray_commands: VecDeque::new(),
@@ -1390,6 +1449,11 @@ impl WireBridge {
 
     pub fn drain_keyboard_commands(&mut self) -> impl Iterator<Item = KeyboardCommand> + '_ {
         self.pending_keyboard_commands.drain(..)
+    }
+
+    /// The newest navigation surface the shell reported.
+    pub fn take_navigation_surface(&mut self) -> Option<ShellNavigationSurface> {
+        self.pending_navigation_surface.take()
     }
 
     /// The newest suggestion request; older ones are superseded.

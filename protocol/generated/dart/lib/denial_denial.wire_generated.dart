@@ -437,7 +437,8 @@ enum ShellActionKind {
   ScreenshotCaptured(18),
   LockScreenEditor(19),
   ToggleKeyboard(20),
-  KeyboardInput(21);
+  KeyboardInput(21),
+  NavigationInput(22);
 
   final int value;
   const ShellActionKind(this.value);
@@ -466,6 +467,7 @@ enum ShellActionKind {
       case 19: return ShellActionKind.LockScreenEditor;
       case 20: return ShellActionKind.ToggleKeyboard;
       case 21: return ShellActionKind.KeyboardInput;
+      case 22: return ShellActionKind.NavigationInput;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -474,7 +476,7 @@ enum ShellActionKind {
       value == null ? null : ShellActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 21;
+  static const int maxValue = 22;
   static const fb.Reader<ShellActionKind> reader = _ShellActionKindReader();
 }
 
@@ -541,6 +543,86 @@ class _KeyboardInputKindReader extends fb.Reader<KeyboardInputKind> {
   @override
   KeyboardInputKind read(fb.BufferContext bc, int offset) =>
       KeyboardInputKind.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
+enum NavigationInputKind {
+  Up(0),
+  Down(1),
+  Left(2),
+  Right(3),
+  Select(4),
+  Back(5),
+  Kill(6);
+
+  final int value;
+  const NavigationInputKind(this.value);
+
+  factory NavigationInputKind.fromValue(int value) {
+    switch (value) {
+      case 0: return NavigationInputKind.Up;
+      case 1: return NavigationInputKind.Down;
+      case 2: return NavigationInputKind.Left;
+      case 3: return NavigationInputKind.Right;
+      case 4: return NavigationInputKind.Select;
+      case 5: return NavigationInputKind.Back;
+      case 6: return NavigationInputKind.Kill;
+      default: throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static NavigationInputKind? _createOrNull(int? value) =>
+      value == null ? null : NavigationInputKind.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 6;
+  static const fb.Reader<NavigationInputKind> reader = _NavigationInputKindReader();
+}
+
+class _NavigationInputKindReader extends fb.Reader<NavigationInputKind> {
+  const _NavigationInputKindReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  NavigationInputKind read(fb.BufferContext bc, int offset) =>
+      NavigationInputKind.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
+enum ShellNavigationSurface {
+  None(0),
+  Home(1),
+  Recents(2);
+
+  final int value;
+  const ShellNavigationSurface(this.value);
+
+  factory ShellNavigationSurface.fromValue(int value) {
+    switch (value) {
+      case 0: return ShellNavigationSurface.None;
+      case 1: return ShellNavigationSurface.Home;
+      case 2: return ShellNavigationSurface.Recents;
+      default: throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static ShellNavigationSurface? _createOrNull(int? value) =>
+      value == null ? null : ShellNavigationSurface.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 2;
+  static const fb.Reader<ShellNavigationSurface> reader = _ShellNavigationSurfaceReader();
+}
+
+class _ShellNavigationSurfaceReader extends fb.Reader<ShellNavigationSurface> {
+  const _ShellNavigationSurfaceReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  ShellNavigationSurface read(fb.BufferContext bc, int offset) =>
+      ShellNavigationSurface.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
 enum KeyboardCommandKind {
@@ -1616,7 +1698,8 @@ enum PayloadTypeId {
   PluginSettingsPages(25),
   PluginWindowRules(26),
   WidgetRequest(27),
-  WidgetEvent(28);
+  WidgetEvent(28),
+  ShellNavigationState(29);
 
   final int value;
   const PayloadTypeId(this.value);
@@ -1652,6 +1735,7 @@ enum PayloadTypeId {
       case 26: return PayloadTypeId.PluginWindowRules;
       case 27: return PayloadTypeId.WidgetRequest;
       case 28: return PayloadTypeId.WidgetEvent;
+      case 29: return PayloadTypeId.ShellNavigationState;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -1660,7 +1744,7 @@ enum PayloadTypeId {
       value == null ? null : PayloadTypeId.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 28;
+  static const int maxValue = 29;
   static const fb.Reader<PayloadTypeId> reader = _PayloadTypeIdReader();
 }
 
@@ -4485,10 +4569,11 @@ class ShellAction {
   int get textureId => const fb.Int64Reader().vTableGet(_bc, _bcOffset, 10, 0);
   int get workspaceId => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 12, 1);
   KeyboardInputKind get keyboardInput => KeyboardInputKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 14, 0));
+  NavigationInputKind get navigationInput => NavigationInputKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 16, 0));
 
   @override
   String toString() {
-    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, keyboardInput: ${keyboardInput}}';
+    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, keyboardInput: ${keyboardInput}, navigationInput: ${navigationInput}}';
   }
 }
 
@@ -4506,7 +4591,7 @@ class ShellActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(6);
+    fbBuilder.startTable(7);
   }
 
   int addAction(ShellActionKind? action) {
@@ -4533,6 +4618,10 @@ class ShellActionBuilder {
     fbBuilder.addUint8(5, keyboardInput?.value);
     return fbBuilder.offset;
   }
+  int addNavigationInput(NavigationInputKind? navigationInput) {
+    fbBuilder.addUint8(6, navigationInput?.value);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -4546,6 +4635,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
   final int? _textureId;
   final int? _workspaceId;
   final KeyboardInputKind? _keyboardInput;
+  final NavigationInputKind? _navigationInput;
 
   ShellActionObjectBuilder({
     ShellActionKind? action,
@@ -4554,24 +4644,27 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     int? textureId,
     int? workspaceId,
     KeyboardInputKind? keyboardInput,
+    NavigationInputKind? navigationInput,
   })
       : _action = action,
         _monitorId = monitorId,
         _hasMonitorId = hasMonitorId,
         _textureId = textureId,
         _workspaceId = workspaceId,
-        _keyboardInput = keyboardInput;
+        _keyboardInput = keyboardInput,
+        _navigationInput = navigationInput;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
-    fbBuilder.startTable(6);
+    fbBuilder.startTable(7);
     fbBuilder.addUint8(0, _action?.value);
     fbBuilder.addInt64(1, _monitorId);
     fbBuilder.addBool(2, _hasMonitorId);
     fbBuilder.addInt64(3, _textureId);
     fbBuilder.addUint32(4, _workspaceId);
     fbBuilder.addUint8(5, _keyboardInput?.value);
+    fbBuilder.addUint8(6, _navigationInput?.value);
     return fbBuilder.endTable();
   }
 
@@ -5233,6 +5326,77 @@ class KeyboardCommandObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(7, replacedOffset);
     fbBuilder.addUint32(8, _candidateCount);
     fbBuilder.addInt32(9, _candidateIndex);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+class ShellNavigationState {
+  ShellNavigationState._(this._bc, this._bcOffset);
+  factory ShellNavigationState(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<ShellNavigationState> reader = _ShellNavigationStateReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  ShellNavigationSurface get surface => ShellNavigationSurface.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+
+  @override
+  String toString() {
+    return 'ShellNavigationState{surface: ${surface}}';
+  }
+}
+
+class _ShellNavigationStateReader extends fb.TableReader<ShellNavigationState> {
+  const _ShellNavigationStateReader();
+
+  @override
+  ShellNavigationState createObject(fb.BufferContext bc, int offset) => 
+    ShellNavigationState._(bc, offset);
+}
+
+class ShellNavigationStateBuilder {
+  ShellNavigationStateBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(1);
+  }
+
+  int addSurface(ShellNavigationSurface? surface) {
+    fbBuilder.addUint8(0, surface?.value);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class ShellNavigationStateObjectBuilder extends fb.ObjectBuilder {
+  final ShellNavigationSurface? _surface;
+
+  ShellNavigationStateObjectBuilder({
+    ShellNavigationSurface? surface,
+  })
+      : _surface = surface;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    fbBuilder.startTable(1);
+    fbBuilder.addUint8(0, _surface?.value);
     return fbBuilder.endTable();
   }
 
@@ -9647,6 +9811,7 @@ class Envelope {
       case 26: return PluginWindowRules.reader.vTableGetNullable(_bc, _bcOffset, 12);
       case 27: return WidgetRequest.reader.vTableGetNullable(_bc, _bcOffset, 12);
       case 28: return WidgetEvent.reader.vTableGetNullable(_bc, _bcOffset, 12);
+      case 29: return ShellNavigationState.reader.vTableGetNullable(_bc, _bcOffset, 12);
       default: return null;
     }
   }

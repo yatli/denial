@@ -374,6 +374,34 @@ denialctl keyboard input right
 denialctl keyboard input select
 ```
 
+## Shell navigation
+
+A gamepad daemon or keyboard shortcut can drive the mobile shell's Home/app
+drawer and Recents without pointer input:
+
+| Method | Parameters | Result or effect |
+| --- | --- | --- |
+| `shell.navigation.state` | none | `{"surface":"none"\|"home"\|"recents"}`: the surface a navigation input would go to; `home` includes the app drawer |
+| `shell.navigation.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"back"\|"kill"}` | Deliver one input to Home/app drawer or Recents |
+
+A successful input response means the compositor queued it. Inputs are
+ignored while the software keyboard is visible (the OSK takes precedence) and
+when neither Home nor Recents is active. On Home, up/down/left/right move the
+focus ring over the current page's apps and folders with wrap-around,
+`select` launches the focused app or opens a folder, `back` closes a folder or
+the app drawer, or returns to the first page, and `kill` does nothing. In
+Recents, `left`/`right` move the card highlight with wrap-around, `select`
+opens the focused card, `back` closes Recents, and `kill` closes the focused
+card's apps. Home and Recents inputs count as user activity and reset the idle
+and DPMS timers like a seat input event; the state read does not.
+
+```sh
+denialctl navigation                 # none, home or recents
+denialctl navigation input down
+denialctl navigation input select
+denialctl navigation input kill
+```
+
 ## Audio and brightness
 
 System controls remain owned by Denial's persistent native PulseAudio and

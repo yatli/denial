@@ -265,6 +265,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         break;
       case DenialShellAction.toggleKeyboard:
       case DenialShellAction.keyboardInput:
+      case DenialShellAction.navigationInput:
         // Process-wide, handled by ShellRuntimeBindings.
         break;
       case DenialShellAction.clientPointerPressed:

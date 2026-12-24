@@ -612,6 +612,9 @@ pub(super) fn synchronize_shell_keyboard(
     if let Some(prediction) = events.pending_text_prediction.take() {
         runtime.send_text_prediction(&prediction)?;
     }
+    if let Some(surface) = runtime.take_navigation_surface() {
+        events.navigation_surface = surface;
+    }
     let commands = runtime.drain_keyboard_commands().collect::<Vec<_>>();
     // The OSK is a virtual keyboard source. Rust converts each intent into
     // complete key transitions and feeds the same focus/XKB/seat-or-Flutter
