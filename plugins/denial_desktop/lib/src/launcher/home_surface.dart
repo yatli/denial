@@ -12,6 +12,8 @@ import 'package:denial_flutter_sdk/applications.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/localization.dart';
 import 'package:denial_flutter_sdk/models.dart';
+import 'package:denial_flutter_sdk/platform.dart'
+    show DenialShellNavigationInput;
 import 'package:denial_flutter_sdk/rendering.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
     show hapticsServiceProvider;
@@ -20,6 +22,8 @@ import '../desktop/settings_application.dart';
 import '../state/phone_desk.dart';
 import '../state/reference_shell_controller.dart';
 import '../state/reference_shell_metrics.dart';
+import '../state/shell_navigation.dart';
+import '../widgets/osk/osk_focus_navigation.dart';
 import 'home_arrival.dart';
 import 'home_drag_controller.dart';
 import 'home_grid_geometry.dart';
@@ -138,11 +142,16 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   /// Read while mounted: dispose clears the regions, where `ref` throws.
   late final HomeWidgetRegionsNotifier _widgetRegions;
+  StreamSubscription<DenialShellNavigationInput>? _navigationSubscription;
 
   @override
   void initState() {
     super.initState();
     _widgetRegions = ref.read(homeWidgetRegionsProvider.notifier);
+    _navigationSubscription = ref
+        .read(shellNavigationInputProvider)
+        .inputs
+        .listen(_handleNavigationInput);
     _locator.attach(_iconFor);
     drag.drag.addListener(_scheduleWidgetSync);
     resize.target.addListener(_scheduleWidgetSync);
@@ -165,7 +174,12 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     if (wasVisible != visible) {
       ref.read(homeGridControllerProvider.notifier).setLauncherActive(visible);
     }
-    if (wasVisible && !visible) _cancelInteraction();
+    if (wasVisible && !visible) {
+      _cancelInteraction();
+      final focus = ref.read(shellNavigationFocusProvider.notifier);
+      focus.setHomeFocus(null);
+      focus.setDrawerFocus(null);
+    }
     if (oldWidget.active != widget.active ||
         oldWidget.interactive != widget.interactive) {
       _scheduleWidgetSync();
@@ -174,6 +188,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   @override
   void dispose() {
+    unawaited(_navigationSubscription?.cancel());
     _locator.detach(_iconFor);
     Future.microtask(_widgetRegions.clear);
     drag.drag.removeListener(_scheduleWidgetSync);
@@ -190,6 +205,83 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   }
 
   void _drawerStatusChanged(AnimationStatus _) => _scheduleWidgetSync();
+
+  void _handleNavigationInput(DenialShellNavigationInput input) {
+    if (!mounted || !widget.active || !widget.interactive) return;
+    if (_drawer.value > 0.4) return;
+    if (folders.open.value != null) {
+      if (input == DenialShellNavigationInput.back) folders.close();
+      return;
+    }
+    final grid = this.grid;
+    final geometry = _geometry;
+    if (grid == null || geometry == null) return;
+    final items = <({int index, HomeGridItem item, OskFocusRect rect})>[];
+    for (var index = 0; index < grid.slots.length; index++) {
+      final item = grid.slots[index];
+      if (item == null || !(item.isApp || item.isFolder)) continue;
+      if (!geometry.shows(index, grid.page)) continue;
+      final rect = geometry.itemRect(index, item);
+      items.add((
+        index: index,
+        item: item,
+        rect: OskFocusRect(rect.left, rect.top, rect.width, rect.height),
+      ));
+    }
+    if (items.isEmpty) return;
+    final focus = ref.read(shellNavigationFocusProvider.notifier);
+    var current = items.indexWhere(
+      (entry) =>
+          entry.item.id == ref.read(shellNavigationFocusProvider).homeFocusId,
+    );
+    if (current < 0) {
+      focus.setHomeFocus(items.first.item.id);
+      if (input != DenialShellNavigationInput.select) return;
+      current = 0;
+    }
+    switch (input) {
+      case DenialShellNavigationInput.up:
+      case DenialShellNavigationInput.down:
+      case DenialShellNavigationInput.left:
+      case DenialShellNavigationInput.right:
+        final direction = switch (input) {
+          DenialShellNavigationInput.up => OskFocusDirection.up,
+          DenialShellNavigationInput.down => OskFocusDirection.down,
+          DenialShellNavigationInput.left => OskFocusDirection.left,
+          _ => OskFocusDirection.right,
+        };
+        final next = oskFocusNeighbour(
+          rects: [for (final entry in items) entry.rect],
+          from: current,
+          direction: direction,
+        );
+        if (next != null) focus.setHomeFocus(items[next].item.id);
+      case DenialShellNavigationInput.select:
+        final entry = items[current];
+        final rect = geometry.itemRect(entry.index, entry.item);
+        final iconRect = HomeTileMetrics.iconRectIn(
+          gridToGlobal(rect),
+          ref.read(homeIconSizeProvider),
+        );
+        if (entry.item.isFolder) {
+          openFolder(entry.item, iconRect);
+        } else {
+          launch(entry.item, iconRect);
+        }
+      case DenialShellNavigationInput.back:
+        if (grid.page > 0) {
+          unawaited(
+            _pages.animateToPage(
+              0,
+              duration: Motion.scaled(const Duration(milliseconds: 320)),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        }
+      case DenialShellNavigationInput.kill:
+        break;
+    }
+  }
 
   void _cancelInteraction() {
     _pointer = null;
@@ -1370,6 +1462,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
                     onHold: _holdFromDrawer,
                     onDrag: _moveDrawer,
                     onDragEnd: _settleDrawer,
+                    onClose: () => _animateDrawer(0),
                   ),
                 AnimatedSwitcher(
                   duration: Motion.scaled(const Duration(milliseconds: 220)),

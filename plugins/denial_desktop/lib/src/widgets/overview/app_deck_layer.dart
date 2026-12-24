@@ -63,6 +63,7 @@ class AppDeckLayer extends StatefulWidget {
     this.onSplitCreatedHaptic,
     this.showSystemStats = false,
     this.statsOccluded,
+    this.focusedCardId,
   });
 
   final AppDeck deck;
@@ -86,6 +87,9 @@ class AppDeckLayer extends StatefulWidget {
   /// it as their glass instead of filtering the scene on every frame.
   final ValueListenable<FrostedBackdrop?>? backdrop;
   final ValueChanged<bool> onPresentationChanged;
+
+  /// The card a gamepad or keyboard highlight stands on, when one is driven.
+  final int? focusedCardId;
 
   /// How far recents is open, for the launcher beneath.
   final ValueChanged<double>? onProgressChanged;
@@ -1105,6 +1109,39 @@ class _AppDeckLayerState extends State<AppDeckLayer>
                       geometry: geometry,
                       fullyOpen: _recentsFullyOpen,
                       occluded: widget.statsOccluded,
+                    ),
+                  if (widget.focusedCardId case final focusedId?
+                      when _poses[focusedId] != null)
+                    ValueListenableBuilder<WindowPose>(
+                      valueListenable: _poses[focusedId]!,
+                      builder: (context, pose, _) {
+                        if (pose.opacity < 0.05 || pose.rect.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final accent = ShellTheme.of(context)
+                            .accentPalette
+                            .primary;
+                        return Positioned.fromRect(
+                          rect: pose.rect,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(color: accent, width: 3),
+                                borderRadius: BorderRadius.circular(
+                                  pose.radius,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: accent.withValues(alpha: 0.45),
+                                    blurRadius: 18,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   for (final id in _drawn)
                     if ((_cards[id], _poses[id]) case (

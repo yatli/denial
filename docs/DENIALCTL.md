@@ -151,6 +151,24 @@ act as the named special key, or move the candidate highlight in the strip;
 `space` commits the highlighted or first candidate while the strip has
 candidates.
 
+## Shell navigation
+
+Show which mobile surface navigation inputs go to, or drive Home/app drawer
+and Recents like a gamepad:
+
+```sh
+denialctl navigation
+denialctl navigation input up|down|left|right|select|back|kill
+```
+
+`--json` prints `{"surface":"none"\|"home"\|"recents"}` or the empty result
+of a queued input. On Home, the D-pad moves a focus ring over apps and
+folders, `select` opens the focused app or folder, `back` closes a folder or
+the app drawer or returns to the first page, and `kill` does nothing. In
+Recents, `left`/`right` move the card highlight, `select` opens it, `back`
+closes Recents and `kill` closes the focused card. The software keyboard
+takes precedence while visible.
+
 ## Color correction
 
 Show whether displays get their gamut correction, or switch it off and on to

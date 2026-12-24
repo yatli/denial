@@ -6,7 +6,9 @@ import 'package:denial_flutter_sdk/applications.dart';
 import 'package:denial_flutter_sdk/motion.dart'
     show Motion, MotionController, SelectedListenable;
 import 'package:denial_flutter_sdk/rendering.dart';
+import 'package:denial_flutter_sdk/shell_theme.dart';
 
+import '../../state/shell_navigation.dart';
 import '../home_drag_controller.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
@@ -58,8 +60,46 @@ class HomeGridPage extends StatelessWidget {
             isThumbnail: isThumbnail,
           ),
     ];
+    final focusRing = Consumer(
+      builder: (context, ref, _) {
+        final focusId = ref.watch(
+          shellNavigationFocusProvider.select((focus) => focus.homeFocusId),
+        );
+        if (focusId == null) return const SizedBox.shrink();
+        for (var index = start; index < end && index < slots.length; index++) {
+          final item = slots[index];
+          if (item == null || item.id != focusId) continue;
+          if (!HomeGridLayout.itemFitsInPage(
+            index,
+            item,
+            geometry.pageSize,
+            columns: geometry.columns,
+          )) {
+            continue;
+          }
+          if (_shared(index) != bottomRow) continue;
+          final accent = ShellTheme.of(context).accentPalette.primary;
+          return Positioned.fromRect(
+            rect: geometry.itemRect(index, item),
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  border: Border.all(color: accent, width: 3),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+          );
+        }
+        return const SizedBox.shrink();
+      },
+    );
     if (isThumbnail) return Stack(clipBehavior: Clip.none, children: tiles);
-    return HomeArrivingTiles(tiles: tiles);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [HomeArrivingTiles(tiles: tiles), focusRing],
+    );
   }
 }
 

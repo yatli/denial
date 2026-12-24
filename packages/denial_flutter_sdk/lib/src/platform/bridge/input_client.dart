@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../input/input_layout.dart';
+import '../denial_bridge_models.dart';
 import '../denial_wire.dart' as wire;
 import 'context.dart';
 
@@ -125,6 +126,10 @@ final class BridgeInputClient {
 
   void reportKeyboardCandidates(int count, int index) {
     _context.sendWire(_context.codec.encodeKeyboardCandidates(count, index));
+  }
+
+  void reportShellNavigationSurface(DenialShellNavigationSurface surface) {
+    _context.sendWire(_context.codec.encodeShellNavigationState(surface));
   }
 
   void pressKeyboardKey(String key) {

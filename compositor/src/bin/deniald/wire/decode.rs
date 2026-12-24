@@ -57,6 +57,18 @@ impl WireBridge {
                 self.pending_keyboard_commands.push_back(command);
                 Ok(None)
             }
+            fb::Payload::ShellNavigationState => {
+                if envelope.request_id() != 0 {
+                    return Err(WireError::RequestId);
+                }
+                let state = envelope
+                    .payload_as_shell_navigation_state()
+                    .ok_or(WireError::Payload)?;
+                let surface = ShellNavigationSurface::from_wire(state.surface())
+                    .ok_or(WireError::Enumeration)?;
+                self.pending_navigation_surface = Some(surface);
+                Ok(None)
+            }
             fb::Payload::TextPredictionRequest => {
                 if envelope.request_id() != 0 {
                     return Err(WireError::RequestId);
