@@ -16,6 +16,7 @@ import 'package:denial_flutter_sdk/tokens.dart';
 
 import 'package:denial_desktop/src/state/reference_shell_metrics.dart';
 import 'package:denial_desktop/src/widgets/osk/osk_denial_mark.dart';
+import 'package:denial_desktop/src/widgets/osk/osk_focus_navigation.dart';
 import 'package:denial_desktop/src/widgets/osk/osk_layouts.dart';
 
 enum ShellOskKeyAction { text, key, space, backspace, enter, replace }
@@ -1664,103 +1665,38 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     return best;
   }
 
-  /// The closest key in [direction] from [from]'s centre. A D-pad or stick
-  /// stays on the key's own row (left/right) or column (up/down), wrapping to
-  /// that line's opposite end at its edge; only a line with no other key
-  /// falls back to the nearest key ahead.
+  /// The key focus moves to in [direction] from [from], staying on the key's
+  /// row or column and wrapping to that line's opposite end; see
+  /// [oskFocusNeighbour].
   _PlacedKey? _keyboardNeighbour(
     _OskGeometry geometry,
     _PlacedKey from,
     DenialShellKeyboardInput direction,
   ) {
-    final horizontal =
-        direction == DenialShellKeyboardInput.left ||
-        direction == DenialShellKeyboardInput.right;
-    final origin = from.rect.center;
-
-    (double, double) scores(_PlacedKey key) {
-      final delta = key.rect.center - origin;
-      return switch (direction) {
-        DenialShellKeyboardInput.left => (-delta.dx, delta.dy.abs()),
-        DenialShellKeyboardInput.right => (delta.dx, delta.dy.abs()),
-        DenialShellKeyboardInput.up => (-delta.dy, delta.dx.abs()),
-        DenialShellKeyboardInput.down => (delta.dy, delta.dx.abs()),
-        _ => (0.0, 0.0),
-      };
-    }
-
-    // Same row for left/right (the keys overlap vertically), same column for
-    // up/down (they overlap horizontally); both tolerate row staggering and
-    // follow the panel's scaled key height.
-    bool sameLine(_PlacedKey key) {
-      if (horizontal) {
-        final overlap =
-            math.min(from.rect.bottom, key.rect.bottom) -
-            math.max(from.rect.top, key.rect.top);
-        return overlap > math.min(from.rect.height, key.rect.height) * 0.35;
-      }
-      final overlap =
-          math.min(from.rect.right, key.rect.right) -
-          math.max(from.rect.left, key.rect.left);
-      return overlap > math.min(from.rect.width, key.rect.width) * 0.35;
-    }
-
-    // 1. The closest key ahead on the same row or column.
-    _PlacedKey? best;
-    var bestScore = double.infinity;
-    for (final key in geometry.keys) {
-      if (key.spec == from.spec || !sameLine(key)) continue;
-      final (primary, cross) = scores(key);
-      if (primary <= 1.0) continue;
-      final score = primary + cross * 2.2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = key;
-      }
-    }
-    if (best != null) return best;
-
-    // 2. At the edge of that row or column, wrap to its opposite end.
-    for (final key in geometry.keys) {
-      if (key.spec == from.spec || !sameLine(key)) continue;
-      final (primary, cross) = scores(key);
-      if (primary >= -1.0) continue;
-      final score = primary - cross * 0.01;
-      if (score < bestScore) {
-        bestScore = score;
-        best = key;
-      }
-    }
-    if (best != null) return best;
-
-    // 3. A row or column with no other key: the nearest key ahead on the
-    // board.
-    bestScore = double.infinity;
-    for (final key in geometry.keys) {
-      if (key.spec == from.spec) continue;
-      final (primary, cross) = scores(key);
-      if (primary <= 1.0) continue;
-      final score = primary + cross * 2.2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = key;
-      }
-    }
-    if (best != null) return best;
-
-    // 4. Nothing ahead anywhere: the nearest key behind.
-    bestScore = double.infinity;
-    for (final key in geometry.keys) {
-      if (key.spec == from.spec) continue;
-      final (primary, cross) = scores(key);
-      if (primary >= -1.0) continue;
-      final score = -primary + cross * 2.2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = key;
-      }
-    }
-    return best;
+    final focus = switch (direction) {
+      DenialShellKeyboardInput.up => OskFocusDirection.up,
+      DenialShellKeyboardInput.down => OskFocusDirection.down,
+      DenialShellKeyboardInput.left => OskFocusDirection.left,
+      DenialShellKeyboardInput.right => OskFocusDirection.right,
+      _ => null,
+    };
+    if (focus == null) return null;
+    final fromIndex = geometry.keys.indexOf(from);
+    if (fromIndex < 0) return null;
+    final next = oskFocusNeighbour(
+      rects: [
+        for (final key in geometry.keys)
+          OskFocusRect(
+            key.rect.left,
+            key.rect.top,
+            key.rect.width,
+            key.rect.height,
+          ),
+      ],
+      from: fromIndex,
+      direction: focus,
+    );
+    return next == null ? null : geometry.keys[next];
   }
 
   void _focusKeyboardKey(_PlacedKey? key) {
