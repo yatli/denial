@@ -147,6 +147,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   late final HomeWidgetRegionsNotifier _widgetRegions;
   late final ProxyAnimation _sharedDrawer;
   StreamSubscription<DenialShellNavigationInput>? _navigationSubscription;
+  StreamSubscription<void>? _drawerRequestsSubscription;
 
   @override
   void initState() {
@@ -157,6 +158,10 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         .read(shellNavigationInputProvider)
         .inputs
         .listen(_handleNavigationInput);
+    _drawerRequestsSubscription = ref
+        .read(homeDrawerRequestsProvider)
+        .toggles
+        .listen((_) => _toggleAppDrawerFromShortcut());
     _locator.attach(_iconFor);
     drag.drag.addListener(_scheduleWidgetSync);
     resize.target.addListener(_scheduleWidgetSync);
@@ -194,6 +199,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   @override
   void dispose() {
     unawaited(_navigationSubscription?.cancel());
+    unawaited(_drawerRequestsSubscription?.cancel());
     _locator.detach(_iconFor);
     Future.microtask(_widgetRegions.clear);
     drag.drag.removeListener(_scheduleWidgetSync);
@@ -214,9 +220,20 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   void _drawerStatusChanged(AnimationStatus _) => _scheduleWidgetSync();
 
+  void _toggleAppDrawerFromShortcut() {
+    if (!mounted || !widget.active || !widget.interactive) return;
+    if (!_drawerAllowed) return;
+    if (_drawer.value > 0) {
+      _animateDrawer(0);
+    } else {
+      ref.read(shellNavigationFocusProvider.notifier).setHomeFocus(null);
+      _animateDrawer(1);
+    }
+  }
+
   void _handleNavigationInput(DenialShellNavigationInput input) {
     if (!mounted || !widget.active || !widget.interactive) return;
-    if (_drawer.value > 0.4) return;
+    if (_drawer.value > 0.001) return;
     if (folders.open.value != null) {
       if (input == DenialShellNavigationInput.back) folders.close();
       return;
