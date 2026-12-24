@@ -36,6 +36,27 @@ final shellNavigationInputProvider = Provider<ShellNavigationInputController>((
   return controller;
 });
 
+/// Asks the Home surface to toggle its app drawer (short Mode on Home).
+class HomeDrawerRequestController {
+  final _toggles = StreamController<void>.broadcast(sync: true);
+
+  Stream<void> get toggles => _toggles.stream;
+
+  void toggle() {
+    if (!_toggles.isClosed) _toggles.add(null);
+  }
+
+  void dispose() {
+    unawaited(_toggles.close());
+  }
+}
+
+final homeDrawerRequestsProvider = Provider<HomeDrawerRequestController>((ref) {
+  final controller = HomeDrawerRequestController();
+  ref.onDispose(controller.dispose);
+  return controller;
+});
+
 /// The highlighted item on each navigation surface: Home grid item id,
 /// app-drawer app id, and Recents card id.
 class ShellNavigationFocus {
