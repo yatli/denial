@@ -464,6 +464,10 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
   _OskKeySpec? _keyboardFocus;
   Offset? _keyboardFocusCenter;
 
+  /// The horizontal lane a vertical D-pad run started in; kept across the run
+  /// so holding up/down cycles the same column through wide or staggered keys.
+  double? _verticalAnchorX;
+
   /// The end of what was typed into the focused editor, as far as the panel
   /// knows, and whether it reaches back to the editor's activation.
   String _typed = '';
@@ -625,6 +629,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _beginEditor();
     _keyboardFocus = null;
     _keyboardFocusCenter = null;
+    _verticalAnchorX = null;
     _candidateFocus = -1;
     _candidateWords = const [];
     _candidateSourceChanged();
@@ -1130,6 +1135,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       setState(() {
         _keyboardFocus = null;
         _keyboardFocusCenter = null;
+        _verticalAnchorX = null;
       });
     }
     // A swipe is one finger's.
@@ -1697,8 +1703,9 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
   _PlacedKey? _keyboardNeighbour(
     _OskGeometry geometry,
     _PlacedKey from,
-    DenialShellKeyboardInput direction,
-  ) {
+    DenialShellKeyboardInput direction, {
+    double? anchorX,
+  }) {
     final focus = switch (direction) {
       DenialShellKeyboardInput.up => OskFocusDirection.up,
       DenialShellKeyboardInput.down => OskFocusDirection.down,
@@ -1721,15 +1728,17 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       ],
       from: fromIndex,
       direction: focus,
+      anchorX: anchorX,
     );
     return next == null ? null : geometry.keys[next];
   }
 
-  void _focusKeyboardKey(_PlacedKey? key) {
+  void _focusKeyboardKey(_PlacedKey? key, {double? verticalAnchorX}) {
     if (key == null) return;
     setState(() {
       _keyboardFocus = key.spec;
       _keyboardFocusCenter = key.rect.center;
+      _verticalAnchorX = verticalAnchorX;
     });
   }
 
@@ -1747,6 +1756,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
         : _nearestKeyboardKey(geometry, anchor);
     _keyboardFocus = nearest.spec;
     _keyboardFocusCenter = nearest.rect.center;
+    _verticalAnchorX = nearest.rect.center.dx;
   }
 
   void _moveKeyboardFocus(DenialShellKeyboardInput direction) {
@@ -1754,13 +1764,28 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     if (geometry == null || geometry.keys.isEmpty) return;
     final current = _keyboardFocusedKey();
     if (current == null) {
-      _focusKeyboardKey(_defaultKeyboardFocus(geometry));
+      final key = _defaultKeyboardFocus(geometry);
+      _focusKeyboardKey(key, verticalAnchorX: key.rect.center.dx);
       widget.onKeyDown?.call();
       return;
     }
-    final next = _keyboardNeighbour(geometry, current, direction);
+    final vertical =
+        direction == DenialShellKeyboardInput.up ||
+        direction == DenialShellKeyboardInput.down;
+    final laneX = vertical
+        ? (_verticalAnchorX ?? current.rect.center.dx)
+        : current.rect.center.dx;
+    final next = _keyboardNeighbour(
+      geometry,
+      current,
+      direction,
+      anchorX: vertical ? laneX : null,
+    );
     if (next == null) return;
-    _focusKeyboardKey(next);
+    _focusKeyboardKey(
+      next,
+      verticalAnchorX: vertical ? laneX : next.rect.center.dx,
+    );
     widget.onKeyDown?.call();
   }
 
@@ -1769,7 +1794,8 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     if (key == null) {
       final geometry = _geometry;
       if (geometry != null && geometry.keys.isNotEmpty) {
-        _focusKeyboardKey(_defaultKeyboardFocus(geometry));
+        final key = _defaultKeyboardFocus(geometry);
+        _focusKeyboardKey(key, verticalAnchorX: key.rect.center.dx);
         widget.onKeyDown?.call();
       }
       return;
@@ -1905,6 +1931,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
           setState(() {
             _keyboardFocus = null;
             _keyboardFocusCenter = null;
+            _verticalAnchorX = null;
           });
         }
     }
