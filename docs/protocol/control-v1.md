@@ -340,6 +340,9 @@ keyboard is visible are ignored. `shell.keyboard.toggle` and
 `shell.keyboard.input` are rejected while the secure session is locked, like
 the other shell commands; `shell.keyboard.state` is a read and stays
 available. The state covers the slide-in panel, not the desktop input deck.
+`shell.keyboard.toggle` and `shell.keyboard.input` count as user activity and
+reset the idle and DPMS timers like a seat input event; `shell.keyboard.state`
+does not.
 
 ```sh
 denialctl keyboard            # shown or hidden
