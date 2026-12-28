@@ -163,7 +163,9 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
         case DenialShellAction.keyboardInput:
           final input = event.keyboardInput;
           if (input != null) {
-            ref.read(shellOskInputProvider).send(input);
+            ref
+                .read(shellOskInputProvider)
+                .send(input, fallback: event.keyboardFallback);
             if (input == DenialShellKeyboardInput.dismiss) {
               ref.read(referenceShellProvider.notifier).dismissEdgePanel();
             }

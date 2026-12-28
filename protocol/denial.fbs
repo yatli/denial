@@ -181,6 +181,14 @@ enum KeyboardInputKind : ubyte {
   CandidateNext = 11
 }
 
+// What a KeyboardInput does when its normal effect is unavailable (a
+// candidate switch with no candidates in the strip).
+enum KeyboardFallbackKind : ubyte {
+  None = 0,
+  Shift = 1,
+  Space = 2
+}
+
 // One D-pad or button action on mobile Home/app drawer or Recents.
 enum NavigationInputKind : ubyte {
   Up = 0,
@@ -799,6 +807,8 @@ table ShellAction {
   workspace_id:uint = 1;
   // KeyboardInput only.
   keyboard_input:KeyboardInputKind = Up;
+  // KeyboardInput only: what to do when the input has no effect.
+  keyboard_fallback:KeyboardFallbackKind = None;
   // NavigationInput only.
   navigation_input:NavigationInputKind = Up;
 }

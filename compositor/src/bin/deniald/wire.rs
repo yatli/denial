@@ -530,8 +530,27 @@ pub enum ShellAction {
     ScreenshotCaptured,
     LockScreenEditor,
     ToggleKeyboard,
-    KeyboardInput(KeyboardInput),
+    KeyboardInput {
+        input: KeyboardInput,
+        fallback: Option<KeyboardFallback>,
+    },
     NavigationInput(NavigationInput),
+}
+
+/// What a keyboard input does when its normal effect is unavailable.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeyboardFallback {
+    Shift,
+    Space,
+}
+
+impl KeyboardFallback {
+    fn wire(self) -> fb::KeyboardFallbackKind {
+        match self {
+            Self::Shift => fb::KeyboardFallbackKind::Shift,
+            Self::Space => fb::KeyboardFallbackKind::Space,
+        }
+    }
 }
 
 /// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
@@ -659,15 +678,25 @@ impl ShellAction {
             Self::ScreenshotCaptured => fb::ShellActionKind::ScreenshotCaptured,
             Self::LockScreenEditor => fb::ShellActionKind::LockScreenEditor,
             Self::ToggleKeyboard => fb::ShellActionKind::ToggleKeyboard,
-            Self::KeyboardInput(_) => fb::ShellActionKind::KeyboardInput,
+            Self::KeyboardInput { .. } => fb::ShellActionKind::KeyboardInput,
             Self::NavigationInput(_) => fb::ShellActionKind::NavigationInput,
         }
     }
 
     fn wire_keyboard_input(self) -> fb::KeyboardInputKind {
         match self {
-            Self::KeyboardInput(input) => input.wire(),
+            Self::KeyboardInput { input, .. } => input.wire(),
             _ => fb::KeyboardInputKind::Up,
+        }
+    }
+
+    fn wire_keyboard_fallback(self) -> fb::KeyboardFallbackKind {
+        match self {
+            Self::KeyboardInput { fallback, .. } => match fallback {
+                Some(fallback) => fallback.wire(),
+                None => fb::KeyboardFallbackKind::None,
+            },
+            _ => fb::KeyboardFallbackKind::None,
         }
     }
 

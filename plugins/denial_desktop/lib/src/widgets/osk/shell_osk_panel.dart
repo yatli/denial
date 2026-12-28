@@ -15,6 +15,8 @@ import 'package:denial_flutter_sdk/shell_theme.dart';
 import 'package:denial_flutter_sdk/tokens.dart';
 
 import 'package:denial_desktop/src/state/reference_shell_metrics.dart';
+import 'package:denial_desktop/src/state/shell_osk_input.dart'
+    show ShellOskInput;
 import 'package:denial_desktop/src/widgets/osk/osk_denial_mark.dart';
 import 'package:denial_desktop/src/widgets/osk/osk_focus_navigation.dart';
 import 'package:denial_desktop/src/widgets/osk/osk_layouts.dart';
@@ -309,7 +311,7 @@ class ShellOskPanel extends StatefulWidget {
 
   /// Gamepad and keyboard-driven inputs for the visible keyboard: D-pad and
   /// stick movement, selection, and the Steam-style special keys.
-  final Stream<DenialShellKeyboardInput>? oskInput;
+  final Stream<ShellOskInput>? oskInput;
 
   /// The input deck's keyboard, in letters: ten of them between a narrow
   /// column of one key a row and the arrows.
@@ -457,7 +459,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
 
   StreamSubscription<DenialTextInputState>? _inputSubscription;
   DenialTextInputState? _input;
-  StreamSubscription<DenialShellKeyboardInput>? _oskInputSubscription;
+  StreamSubscription<ShellOskInput>? _oskInputSubscription;
 
   /// The key a gamepad or keyboard highlight stands on, when one is driven
   /// without a finger, and where it stood when the layer last changed.
@@ -1900,8 +1902,9 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _sendTyped(const ShellOskKeyIntent.space(), ' ');
   }
 
-  void _handleOskInput(DenialShellKeyboardInput input) {
+  void _handleOskInput(ShellOskInput event) {
     if (!_visible) return;
+    final input = event.input;
     switch (input) {
       case DenialShellKeyboardInput.up:
       case DenialShellKeyboardInput.down:
@@ -1917,9 +1920,23 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
         widget.onKeyDown?.call();
         _handleControl(_OskControl.space);
       case DenialShellKeyboardInput.candidatePrev:
-        _moveCandidateFocus(-1);
       case DenialShellKeyboardInput.candidateNext:
-        _moveCandidateFocus(1);
+        if (_activeCandidates.isNotEmpty) {
+          _moveCandidateFocus(
+            input == DenialShellKeyboardInput.candidatePrev ? -1 : 1,
+          );
+        } else {
+          switch (event.fallback) {
+            case DenialShellKeyboardFallback.shift:
+              widget.onKeyDown?.call();
+              _tapShift(null);
+            case DenialShellKeyboardFallback.space:
+              widget.onKeyDown?.call();
+              _handleControl(_OskControl.space);
+            case null:
+              break;
+          }
+        }
       case DenialShellKeyboardInput.shift:
         widget.onKeyDown?.call();
         _tapShift(null);

@@ -545,6 +545,42 @@ class _KeyboardInputKindReader extends fb.Reader<KeyboardInputKind> {
       KeyboardInputKind.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
+enum KeyboardFallbackKind {
+  None(0),
+  Shift(1),
+  Space(2);
+
+  final int value;
+  const KeyboardFallbackKind(this.value);
+
+  factory KeyboardFallbackKind.fromValue(int value) {
+    switch (value) {
+      case 0: return KeyboardFallbackKind.None;
+      case 1: return KeyboardFallbackKind.Shift;
+      case 2: return KeyboardFallbackKind.Space;
+      default: throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static KeyboardFallbackKind? _createOrNull(int? value) =>
+      value == null ? null : KeyboardFallbackKind.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 2;
+  static const fb.Reader<KeyboardFallbackKind> reader = _KeyboardFallbackKindReader();
+}
+
+class _KeyboardFallbackKindReader extends fb.Reader<KeyboardFallbackKind> {
+  const _KeyboardFallbackKindReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  KeyboardFallbackKind read(fb.BufferContext bc, int offset) =>
+      KeyboardFallbackKind.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
 enum NavigationInputKind {
   Up(0),
   Down(1),
@@ -4569,11 +4605,12 @@ class ShellAction {
   int get textureId => const fb.Int64Reader().vTableGet(_bc, _bcOffset, 10, 0);
   int get workspaceId => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 12, 1);
   KeyboardInputKind get keyboardInput => KeyboardInputKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 14, 0));
-  NavigationInputKind get navigationInput => NavigationInputKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 16, 0));
+  KeyboardFallbackKind get keyboardFallback => KeyboardFallbackKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 16, 0));
+  NavigationInputKind get navigationInput => NavigationInputKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 18, 0));
 
   @override
   String toString() {
-    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, keyboardInput: ${keyboardInput}, navigationInput: ${navigationInput}}';
+    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, keyboardInput: ${keyboardInput}, keyboardFallback: ${keyboardFallback}, navigationInput: ${navigationInput}}';
   }
 }
 
@@ -4591,7 +4628,7 @@ class ShellActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
   }
 
   int addAction(ShellActionKind? action) {
@@ -4618,8 +4655,12 @@ class ShellActionBuilder {
     fbBuilder.addUint8(5, keyboardInput?.value);
     return fbBuilder.offset;
   }
+  int addKeyboardFallback(KeyboardFallbackKind? keyboardFallback) {
+    fbBuilder.addUint8(6, keyboardFallback?.value);
+    return fbBuilder.offset;
+  }
   int addNavigationInput(NavigationInputKind? navigationInput) {
-    fbBuilder.addUint8(6, navigationInput?.value);
+    fbBuilder.addUint8(7, navigationInput?.value);
     return fbBuilder.offset;
   }
 
@@ -4635,6 +4676,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
   final int? _textureId;
   final int? _workspaceId;
   final KeyboardInputKind? _keyboardInput;
+  final KeyboardFallbackKind? _keyboardFallback;
   final NavigationInputKind? _navigationInput;
 
   ShellActionObjectBuilder({
@@ -4644,6 +4686,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     int? textureId,
     int? workspaceId,
     KeyboardInputKind? keyboardInput,
+    KeyboardFallbackKind? keyboardFallback,
     NavigationInputKind? navigationInput,
   })
       : _action = action,
@@ -4652,19 +4695,21 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
         _textureId = textureId,
         _workspaceId = workspaceId,
         _keyboardInput = keyboardInput,
+        _keyboardFallback = keyboardFallback,
         _navigationInput = navigationInput;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
     fbBuilder.addUint8(0, _action?.value);
     fbBuilder.addInt64(1, _monitorId);
     fbBuilder.addBool(2, _hasMonitorId);
     fbBuilder.addInt64(3, _textureId);
     fbBuilder.addUint32(4, _workspaceId);
     fbBuilder.addUint8(5, _keyboardInput?.value);
-    fbBuilder.addUint8(6, _navigationInput?.value);
+    fbBuilder.addUint8(6, _keyboardFallback?.value);
+    fbBuilder.addUint8(7, _navigationInput?.value);
     return fbBuilder.endTable();
   }
 

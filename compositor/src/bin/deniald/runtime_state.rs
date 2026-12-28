@@ -309,6 +309,54 @@ impl RuntimeState {
                     surface: self.navigation_surface,
                 });
             }
+            ControlEvent::GamepadFocus(reply) => {
+                let snapshot = self.gamepad_focus_snapshot();
+                if let Some(publisher) = self.output_control.as_ref() {
+                    publisher.publish_gamepad_focus(snapshot.clone());
+                }
+                let _ = reply.try_send(snapshot);
+            }
+        }
+    }
+
+    /// The gamepad-relevant focus: locked state, active shell surface (OSK over
+    /// Home/Recents) and, only when no shell surface is active, the focused
+    /// Wayland client window.
+    pub(super) fn gamepad_focus_snapshot(&self) -> output_control::GamepadFocusSnapshot {
+        let keyboard_visible = self
+            .wayland
+            .as_ref()
+            .is_some_and(|frontend| frontend.shell_keyboard_state().visible);
+        let shell_surface = gamepad_shell_surface(keyboard_visible, self.navigation_surface);
+        let client = if shell_surface == output_control::GamepadShellSurface::None {
+            self.wayland
+                .as_ref()
+                .and_then(wayland_frontend::WaylandFrontend::gamepad_focused_client)
+        } else {
+            None
+        };
+        output_control::GamepadFocusSnapshot {
+            locked: self.secure_session_locked(),
+            shell_surface,
+            client,
+        }
+    }
+
+    pub(super) fn publish_gamepad_focus(&self) {
+        if let Some(publisher) = self.output_control.as_ref() {
+            publisher.publish_gamepad_focus(self.gamepad_focus_snapshot());
+        }
+    }
+
+    /// Forwards one semantic event from the gamepad service to the Flutter
+    /// shell. Counts as user activity; locked sessions receive nothing.
+    pub(super) fn handle_shell_gamepad_event(&mut self, event: crate::gamepad_shell::ShellGamepadEvent) {
+        if self.secure_session_locked() {
+            return;
+        }
+        self.note_user_activity();
+        if let Some(action) = crate::gamepad_shell::shell_action_for_event(event) {
+            self.queue_shell_action(action, None);
         }
     }
 
@@ -668,7 +716,13 @@ impl RuntimeState {
                 self.queue_shell_action(wire::ShellAction::ToggleKeyboard, None);
             }
             ShellControlCommand::KeyboardInput(input) => {
-                self.queue_shell_action(wire::ShellAction::KeyboardInput(input), None);
+                self.queue_shell_action(
+                    wire::ShellAction::KeyboardInput {
+                        input,
+                        fallback: None,
+                    },
+                    None,
+                );
             }
             ShellControlCommand::NavigationInput(input) => {
                 self.queue_shell_action(wire::ShellAction::NavigationInput(input), None);
@@ -891,6 +945,20 @@ impl RuntimeState {
     }
 }
 
+fn gamepad_shell_surface(
+    keyboard_visible: bool,
+    navigation: wire::ShellNavigationSurface,
+) -> output_control::GamepadShellSurface {
+    if keyboard_visible {
+        return output_control::GamepadShellSurface::Osk;
+    }
+    match navigation {
+        wire::ShellNavigationSurface::None => output_control::GamepadShellSurface::None,
+        wire::ShellNavigationSurface::Home => output_control::GamepadShellSurface::Home,
+        wire::ShellNavigationSurface::Recents => output_control::GamepadShellSurface::Recents,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -961,5 +1029,38 @@ mod tests {
             ))
         ));
         assert_eq!(state.navigation_surface, wire::ShellNavigationSurface::None);
+    }
+
+    #[test]
+    fn gamepad_shell_surface_prefers_osk_then_navigation() {
+        use output_control::GamepadShellSurface;
+
+        assert_eq!(
+            gamepad_shell_surface(true, wire::ShellNavigationSurface::Recents),
+            GamepadShellSurface::Osk
+        );
+        assert_eq!(
+            gamepad_shell_surface(false, wire::ShellNavigationSurface::Home),
+            GamepadShellSurface::Home
+        );
+        assert_eq!(
+            gamepad_shell_surface(false, wire::ShellNavigationSurface::Recents),
+            GamepadShellSurface::Recents
+        );
+        assert_eq!(
+            gamepad_shell_surface(false, wire::ShellNavigationSurface::None),
+            GamepadShellSurface::None
+        );
+    }
+
+    #[test]
+    fn gamepad_focus_snapshot_defaults_to_unlocked_none() {
+        let snapshot = RuntimeState::default().gamepad_focus_snapshot();
+        assert!(!snapshot.locked);
+        assert_eq!(
+            snapshot.shell_surface,
+            output_control::GamepadShellSurface::None
+        );
+        assert_eq!(snapshot.client, None);
     }
 }

@@ -158,6 +158,16 @@ final class BridgeEventsClient {
                   DenialShellKeyboardInput.candidateNext,
               }
             : null;
+        final keyboardFallback =
+            payload.action == wire.ShellActionKind.KeyboardInput
+            ? switch (payload.keyboardFallback) {
+                wire.KeyboardFallbackKind.None => null,
+                wire.KeyboardFallbackKind.Shift =>
+                  DenialShellKeyboardFallback.shift,
+                wire.KeyboardFallbackKind.Space =>
+                  DenialShellKeyboardFallback.space,
+              }
+            : null;
         final navigationInput =
             payload.action == wire.ShellActionKind.NavigationInput
             ? switch (payload.navigationInput) {
@@ -191,6 +201,7 @@ final class BridgeEventsClient {
                   ? payload.workspaceId
                   : null,
               keyboardInput: keyboardInput,
+              keyboardFallback: keyboardFallback,
               navigationInput: navigationInput,
             ),
           );

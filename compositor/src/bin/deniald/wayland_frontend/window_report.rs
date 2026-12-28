@@ -88,6 +88,15 @@ pub(crate) struct GameWindowReport {
 }
 
 impl WaylandFrontend {
+    /// The focused Wayland client window for the gamepad focus snapshot.
+    pub(crate) fn gamepad_focused_client(&self) -> Option<crate::output_control::GamepadFocusClient> {
+        let root = self.focused_root()?;
+        let window = self.window_for_root_surface(root)?;
+        let pid = self.window_pid(&window)?;
+        let window_id = self.surface_id(root)?.to_string();
+        Some(crate::output_control::GamepadFocusClient { pid, window_id })
+    }
+
     pub(crate) fn windows_report(&self) -> WindowsReport {
         let focused = self.focused_root().map(|root| root.id());
         let windows = self
