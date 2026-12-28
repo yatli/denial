@@ -3313,21 +3313,39 @@ fn mobile_split_requests_and_divider_snapshots_round_trip() {
 #[test]
 fn keyboard_shell_actions_encode_their_kind_and_input() {
     let mut bridge = bridge();
-    for (action, kind, input) in [
+    for (action, kind, input, fallback) in [
         (
             ShellAction::ToggleKeyboard,
             fb::ShellActionKind::ToggleKeyboard,
             fb::KeyboardInputKind::Up,
+            fb::KeyboardFallbackKind::None,
         ),
         (
-            ShellAction::KeyboardInput(KeyboardInput::Select),
+            ShellAction::KeyboardInput {
+                input: KeyboardInput::Select,
+                fallback: None,
+            },
             fb::ShellActionKind::KeyboardInput,
             fb::KeyboardInputKind::Select,
+            fb::KeyboardFallbackKind::None,
         ),
         (
-            ShellAction::KeyboardInput(KeyboardInput::Dismiss),
+            ShellAction::KeyboardInput {
+                input: KeyboardInput::CandidateNext,
+                fallback: Some(KeyboardFallback::Space),
+            },
+            fb::ShellActionKind::KeyboardInput,
+            fb::KeyboardInputKind::CandidateNext,
+            fb::KeyboardFallbackKind::Space,
+        ),
+        (
+            ShellAction::KeyboardInput {
+                input: KeyboardInput::Dismiss,
+                fallback: None,
+            },
             fb::ShellActionKind::KeyboardInput,
             fb::KeyboardInputKind::Dismiss,
+            fb::KeyboardFallbackKind::None,
         ),
     ] {
         let bytes = bridge.encode_shell_action(action, None, None).unwrap();
@@ -3336,6 +3354,7 @@ fn keyboard_shell_actions_encode_their_kind_and_input() {
         let payload = envelope.payload_as_shell_action().unwrap();
         assert_eq!(payload.action(), kind);
         assert_eq!(payload.keyboard_input(), input);
+        assert_eq!(payload.keyboard_fallback(), fallback);
     }
 }
 

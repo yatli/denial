@@ -174,6 +174,91 @@ struct SettingsDocumentSnapshot {
     document: String,
 }
 
+/// The active shell surface a gamepad-relevant focus belongs to.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum GamepadShellSurface {
+    #[default]
+    None,
+    Osk,
+    Home,
+    Recents,
+}
+
+/// The focused Wayland client window while no gamepad-relevant shell surface
+/// is active.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub(super) struct GamepadFocusClient {
+    pub(super) pid: i32,
+    pub(super) window_id: String,
+}
+
+/// What `gamepad.focus.get` and `gamepad.focus.subscribe` report.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub(super) struct GamepadFocusSnapshot {
+    pub(super) locked: bool,
+    pub(super) shell_surface: GamepadShellSurface,
+    pub(super) client: Option<GamepadFocusClient>,
+}
+
+/// The shared gamepad focus snapshot, and a wake pipe per streaming subscriber.
+#[derive(Clone)]
+struct GamepadFocusPublisher {
+    state: Arc<Mutex<GamepadFocusState>>,
+}
+
+struct GamepadFocusState {
+    snapshot: GamepadFocusSnapshot,
+    subscribers: Vec<UnixStream>,
+}
+
+impl GamepadFocusPublisher {
+    fn new() -> Self {
+        Self {
+            state: Arc::new(Mutex::new(GamepadFocusState {
+                snapshot: GamepadFocusSnapshot::default(),
+                subscribers: Vec::new(),
+            })),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, GamepadFocusState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn snapshot(&self) -> GamepadFocusSnapshot {
+        self.lock().snapshot.clone()
+    }
+
+    /// A pipe that turns readable after each focus publication and at
+    /// shutdown. It closes the subscription when dropped.
+    fn subscribe(&self) -> io::Result<UnixStream> {
+        let (sender, receiver) = UnixStream::pair()?;
+        sender.set_nonblocking(true)?;
+        receiver.set_nonblocking(true)?;
+        let mut state = self.lock();
+        wake_subscribers(&mut state.subscribers);
+        state.subscribers.push(sender);
+        Ok(receiver)
+    }
+
+    fn publish(&self, snapshot: GamepadFocusSnapshot) -> bool {
+        let mut state = self.lock();
+        if state.snapshot == snapshot {
+            return false;
+        }
+        state.snapshot = snapshot;
+        wake_subscribers(&mut state.subscribers);
+        true
+    }
+
+    fn wake_all(&self) {
+        wake_subscribers(&mut self.lock().subscribers);
+    }
+}
+
 /// The shared settings document, and a wake pipe per streaming subscriber.
 #[derive(Clone)]
 struct SettingsDocumentPublisher {
@@ -378,6 +463,7 @@ struct WallpaperSurface {
 pub(super) struct OutputControlPublisher {
     snapshot: Arc<RwLock<OutputControlSnapshot>>,
     settings_documents: SettingsDocumentPublisher,
+    gamepad_focus: GamepadFocusPublisher,
     wallpaper: Arc<RwLock<Option<Vec<WallpaperSurface>>>>,
     wallpaper_published: Arc<AtomicBool>,
 }
@@ -396,6 +482,7 @@ impl OutputControlPublisher {
                 settings_revision,
                 settings_document,
             ),
+            gamepad_focus: GamepadFocusPublisher::new(),
         }
     }
 
@@ -529,6 +616,10 @@ impl OutputControlPublisher {
 
     pub(super) fn publish_settings_document(&self, revision: u64, document: String) -> bool {
         self.settings_documents.publish(revision, document)
+    }
+
+    pub(super) fn publish_gamepad_focus(&self, snapshot: GamepadFocusSnapshot) -> bool {
+        self.gamepad_focus.publish(snapshot)
     }
 }
 
@@ -885,6 +976,9 @@ pub(super) enum ControlEvent {
     /// `shell.navigation.state`: the mobile shell navigation surface, read
     /// on the main loop.
     ShellNavigation(mpsc::SyncSender<ShellNavigationState>),
+    /// `gamepad.focus.get` and `gamepad.focus.subscribe`: the current focus
+    /// snapshot, read on the main loop.
+    GamepadFocus(mpsc::SyncSender<GamepadFocusSnapshot>),
     /// Show the color tuning editor.
     OpenColorTuning,
     /// Show it again once the shell restarted for the desktop look.
@@ -1752,6 +1846,7 @@ impl Drop for OutputControlServer {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Release);
         self.publisher.settings_documents.wake_all();
+        self.publisher.gamepad_focus.wake_all();
         let _ = self.shutdown.shutdown(Shutdown::Both);
         if let Some(worker) = self.worker.take()
             && worker.join().is_err()
@@ -2076,11 +2171,15 @@ fn handle_connection(
     if request.method == "settings.document.subscribe" {
         return stream_settings_documents(&mut stream, request.id, publisher, stopping);
     }
+    if request.method == "gamepad.focus.subscribe" {
+        return stream_gamepad_focus(&mut stream, request.id, publisher, events, stopping);
+    }
     if request.method == "settings.shortcuts.record" {
         return record_shortcut(&mut stream, request.id, events);
     }
 
     let response = match request.method.as_str() {
+        "gamepad.focus.get" => gamepad_focus_get(request.id, events),
         "outputs.get" => success_response(request.id, publisher.snapshot()),
         "windows.get" => windows_report(request.id, events),
         "wallpaper.status" => success_response(request.id, publisher.wallpaper_status()),
@@ -3366,6 +3465,76 @@ fn error_response(id: Option<u64>, code: &str, message: impl Into<String>) -> Va
     })
 }
 
+fn gamepad_focus_get(id: u64, events: &SyncSender<ControlEvent>) -> Value {
+    match request_gamepad_focus(events) {
+        Ok(snapshot) => success_response(id, snapshot),
+        Err((code, message)) => error_response(Some(id), code, message),
+    }
+}
+
+fn request_gamepad_focus(
+    events: &SyncSender<ControlEvent>,
+) -> Result<GamepadFocusSnapshot, (&'static str, &'static str)> {
+    let (reply, result) = mpsc::sync_channel(1);
+    match events.try_send(ControlEvent::GamepadFocus(reply)) {
+        Err(mpsc::TrySendError::Full(_)) => {
+            return Err(("busy", "the compositor control queue is full"));
+        }
+        Err(mpsc::TrySendError::Disconnected(_)) => {
+            return Err(("unavailable", "the compositor control queue is unavailable"));
+        }
+        Ok(()) => {}
+    }
+    match result.recv_timeout(SHELL_COMMAND_TIMEOUT) {
+        Ok(snapshot) => Ok(snapshot),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err((
+            "timeout",
+            "the compositor did not read its focus state in time",
+        )),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err((
+            "unavailable",
+            "the compositor stopped before reading its focus state",
+        )),
+    }
+}
+
+fn stream_gamepad_focus(
+    stream: &mut UnixStream,
+    request_id: u64,
+    publisher: &OutputControlPublisher,
+    events: &SyncSender<ControlEvent>,
+    stopping: &AtomicBool,
+) -> io::Result<()> {
+    // Subscribe before the initial snapshot so no change falls between them.
+    let mut wake = publisher.gamepad_focus.subscribe()?;
+    let initial = match request_gamepad_focus(events) {
+        Ok(snapshot) => snapshot,
+        Err((code, message)) => {
+            return write_response(stream, &error_response(Some(request_id), code, message));
+        }
+    };
+    write_response(stream, &success_response(request_id, &initial))?;
+    let mut last = initial;
+    loop {
+        let snapshot = publisher.gamepad_focus.snapshot();
+        if snapshot != last {
+            write_response(stream, &gamepad_focus_event(&snapshot))?;
+            last = snapshot;
+        }
+        if stopping.load(Ordering::Acquire) || !wait_for_publication(stream, &mut wake)? {
+            return Ok(());
+        }
+    }
+}
+
+fn gamepad_focus_event(snapshot: &GamepadFocusSnapshot) -> Value {
+    json!({
+        "version": PROTOCOL_VERSION,
+        "type": "gamepad.focus",
+        "focus": snapshot,
+    })
+}
+
 fn stream_settings_documents(
     stream: &mut UnixStream,
     request_id: u64,
@@ -3533,5 +3702,161 @@ mod keyboard_input_tests {
             )
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod gamepad_focus_tests {
+    use super::*;
+
+    fn snapshot() -> GamepadFocusSnapshot {
+        GamepadFocusSnapshot {
+            locked: false,
+            shell_surface: GamepadShellSurface::None,
+            client: Some(GamepadFocusClient {
+                pid: 1234,
+                window_id: "2".to_owned(),
+            }),
+        }
+    }
+
+    #[test]
+    fn focus_snapshot_serializes_the_protocol_shape() {
+        assert_eq!(
+            serde_json::to_value(snapshot()).unwrap(),
+            serde_json::json!({
+                "locked": false,
+                "shell_surface": "none",
+                "client": {"pid": 1234, "window_id": "2"},
+            })
+        );
+        let mut osk = snapshot();
+        osk.shell_surface = GamepadShellSurface::Osk;
+        osk.client = None;
+        assert_eq!(
+            serde_json::to_value(osk).unwrap(),
+            serde_json::json!({"locked": false, "shell_surface": "osk", "client": null})
+        );
+    }
+
+    #[test]
+    fn focus_subscribe_event_line_has_version_type_and_focus() {
+        assert_eq!(
+            gamepad_focus_event(&snapshot()),
+            serde_json::json!({
+                "version": PROTOCOL_VERSION,
+                "type": "gamepad.focus",
+                "focus": {
+                    "locked": false,
+                    "shell_surface": "none",
+                    "client": {"pid": 1234, "window_id": "2"},
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn gamepad_focus_get_round_trips_the_main_loop_snapshot() {
+        let (events, receiver) = sync_channel::<ControlEvent>(4);
+        let expected = snapshot();
+        let main_loop = thread::spawn(move || {
+            if let Ok(ControlEvent::GamepadFocus(reply)) = receiver.recv() {
+                let _ = reply.try_send(expected);
+            }
+        });
+        let response = gamepad_focus_get(7, &events);
+        main_loop.join().unwrap();
+        assert_eq!(
+            response,
+            serde_json::json!({
+                "version": PROTOCOL_VERSION,
+                "id": 7,
+                "ok": true,
+                "result": {
+                    "locked": false,
+                    "shell_surface": "none",
+                    "client": {"pid": 1234, "window_id": "2"},
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn focus_publisher_wakes_only_on_change() {
+        let publisher = GamepadFocusPublisher::new();
+        let mut wake = publisher.subscribe().unwrap();
+        assert!(!publisher.publish(GamepadFocusSnapshot::default()));
+        let next = snapshot();
+        assert!(publisher.publish(next.clone()));
+        let mut byte = [0_u8; 1];
+        assert_eq!(wake.read(&mut byte).unwrap(), 1);
+        assert_eq!(publisher.snapshot(), next);
+        assert!(!publisher.publish(next));
+    }
+
+    #[test]
+    fn focus_subscribe_sends_initial_snapshot_then_change_lines() {
+        let publisher = OutputControlPublisher::with_settings(
+            OutputControlState {
+                capabilities: OutputControlCapabilities::default(),
+                primary_output: None,
+                outputs: Vec::new(),
+                pending_confirmation: None,
+            },
+            1,
+            "{}".to_owned(),
+        );
+        let (client, mut server) = UnixStream::pair().unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut reader = BufReader::new(client);
+        let (events, receiver) = sync_channel::<ControlEvent>(4);
+        let stopping = Arc::new(AtomicBool::new(false));
+        let worker = {
+            let publisher = publisher.clone();
+            let stopping = Arc::clone(&stopping);
+            thread::spawn(move || {
+                stream_gamepad_focus(&mut server, 3, &publisher, &events, &stopping)
+            })
+        };
+        let initial = snapshot();
+        let ControlEvent::GamepadFocus(reply) = receiver.recv().unwrap() else {
+            panic!("subscribe did not ask the main loop for the focus snapshot");
+        };
+        publisher.publish_gamepad_focus(initial.clone());
+        let _ = reply.try_send(initial.clone());
+
+        let mut first = String::new();
+        reader.read_line(&mut first).unwrap();
+        let first: Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(first["version"], PROTOCOL_VERSION);
+        assert_eq!(first["id"], 3);
+        assert_eq!(first["ok"], true);
+        assert_eq!(first["result"], serde_json::to_value(&initial).unwrap());
+
+        let mut changed = initial;
+        changed.shell_surface = GamepadShellSurface::Home;
+        changed.client = None;
+        publisher.publish_gamepad_focus(changed.clone());
+        let mut second = String::new();
+        reader.read_line(&mut second).unwrap();
+        let second: Value = serde_json::from_str(&second).unwrap();
+        assert_eq!(
+            second,
+            serde_json::json!({
+                "version": PROTOCOL_VERSION,
+                "type": "gamepad.focus",
+                "focus": {
+                    "locked": false,
+                    "shell_surface": "home",
+                    "client": null,
+                },
+            })
+        );
+
+        stopping.store(true, Ordering::Release);
+        publisher.gamepad_focus.wake_all();
+        worker.join().unwrap().unwrap();
     }
 }

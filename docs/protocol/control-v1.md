@@ -402,6 +402,30 @@ denialctl navigation input select
 denialctl navigation input kill
 ```
 
+## Gamepad focus
+
+The gamepad service routes semantic events by the compositor's current focus.
+Two read-only methods expose that focus:
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `gamepad.focus.get` | none | `{"locked":bool,"shell_surface":"none"\|"osk"\|"home"\|"recents","client":{"pid":int,"window_id":"<id>"}\|null}` |
+| `gamepad.focus.subscribe` | none | streaming; first line is the normal `ok` response with the current snapshot in `result`, then one line per change |
+
+Each subscribe change line is
+`{"version":1,"type":"gamepad.focus","focus":{...}}` with the same snapshot
+shape. Changes are published when `locked`, `shell_surface` or the focused
+client changes; the connection stays open until the client disconnects or the
+compositor stops. Existing one-shot control requests are unchanged.
+
+- `locked` is the secure-session lock state.
+- `shell_surface` has priority OSK (`shell_keyboard_state.visible` → `osk`) over
+  Home/Recents (`navigation_surface` → `home`/`recents`), else `none`. `home`
+  includes the app drawer.
+- `client` is the focused Wayland client window (`pid` and compositor surface id
+  as a string) only while `shell_surface` is `none`; it is `null` when no
+  client window is focused.
+
 ## Audio and brightness
 
 System controls remain owned by Denial's persistent native PulseAudio and

@@ -34,6 +34,7 @@ export 'src/platform/denial_bridge_models.dart'
         DenialSettingsDocument,
         DenialShellAction,
         DenialShellActionEvent,
+        DenialShellKeyboardFallback,
         DenialShellKeyboardInput,
         DenialShellNavigationInput,
         DenialShellNavigationSurface,

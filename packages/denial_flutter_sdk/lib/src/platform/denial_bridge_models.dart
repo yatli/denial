@@ -62,6 +62,10 @@ enum DenialShellKeyboardInput {
   candidateNext,
 }
 
+/// What a keyboard input does when its normal effect is unavailable (a
+/// candidate switch with no candidates in the strip).
+enum DenialShellKeyboardFallback { shift, space }
+
 class DenialShellActionEvent {
   const DenialShellActionEvent({
     required this.action,
@@ -70,6 +74,7 @@ class DenialShellActionEvent {
     required this.textureId,
     required this.workspaceId,
     this.keyboardInput,
+    this.keyboardFallback,
     this.navigationInput,
   });
 
@@ -81,6 +86,10 @@ class DenialShellActionEvent {
 
   /// Which input [DenialShellAction.keyboardInput] carries; null otherwise.
   final DenialShellKeyboardInput? keyboardInput;
+
+  /// What [keyboardInput] falls back to when its normal effect is unavailable
+  /// (for example candidate switching with no candidates); null otherwise.
+  final DenialShellKeyboardFallback? keyboardFallback;
 
   /// Which input [DenialShellAction.navigationInput] carries; null otherwise.
   final DenialShellNavigationInput? navigationInput;

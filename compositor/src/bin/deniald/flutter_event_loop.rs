@@ -367,6 +367,7 @@ struct Session<'a, 'event_loop> {
     taken_rotation: Option<OutputTransform>,
     turn_frame: orientation_sensor::TurnFrame,
     sensors: services::Sensors,
+    _gamepad_shell: Option<crate::gamepad_shell::GamepadShellBridge>,
     outputs_disconnected: bool,
     deadline: Option<Instant>,
     frame_limit: Option<u64>,
@@ -648,6 +649,7 @@ impl Session<'_, '_> {
             self.adopt_unlocked_home();
             self.expire_output_confirmation(iteration_now);
             let current_output_snapshot = self.publish_output_control_updates()?;
+            self.events.publish_gamepad_focus();
             if let Some(reason) = self.events.lifecycle.shutdown_reason() {
                 log_shutdown(reason);
                 return Ok(());
@@ -1255,6 +1257,13 @@ pub(super) fn run_flutter_event_loop(
     let initial_weather = events.frontend().settings.weather();
     events.weather.start(initial_weather);
     events.fcitx_keyboard.start();
+    let gamepad_shell = match crate::gamepad_shell::start(event_loop) {
+        Ok(bridge) => bridge,
+        Err(error) => {
+            warn!(%error, "could not start the gamepad shell bridge");
+            None
+        }
+    };
     let sensors = services::start_sensors(event_loop)?;
     events.text_prediction = services::start_text_prediction(event_loop)?;
     let (volition_wake, volition_wake_source) = make_ping()?;
@@ -1352,6 +1361,7 @@ pub(super) fn run_flutter_event_loop(
         taken_rotation: None,
         turn_frame: orientation_sensor::TurnFrame::default(),
         sensors,
+        _gamepad_shell: gamepad_shell,
         outputs_disconnected: false,
         deadline,
         frame_limit,

@@ -1307,6 +1307,95 @@ impl<'a> flatbuffers::Verifiable for KeyboardInputKind {
 
 impl flatbuffers::SimpleToVerifyInSlice for KeyboardInputKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_KEYBOARD_FALLBACK_KIND: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_KEYBOARD_FALLBACK_KIND: u8 = 2;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_KEYBOARD_FALLBACK_KIND: [KeyboardFallbackKind; 3] = [
+  KeyboardFallbackKind::None,
+  KeyboardFallbackKind::Shift,
+  KeyboardFallbackKind::Space,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct KeyboardFallbackKind(pub u8);
+#[allow(non_upper_case_globals)]
+impl KeyboardFallbackKind {
+  pub const None: Self = Self(0);
+  pub const Shift: Self = Self(1);
+  pub const Space: Self = Self(2);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 2;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::None,
+    Self::Shift,
+    Self::Space,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::None => Some("None"),
+      Self::Shift => Some("Shift"),
+      Self::Space => Some("Space"),
+      _ => None,
+    }
+  }
+}
+impl core::fmt::Debug for KeyboardFallbackKind {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> flatbuffers::Follow<'a> for KeyboardFallbackKind {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl flatbuffers::Push for KeyboardFallbackKind {
+    type Output = KeyboardFallbackKind;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { flatbuffers::emplace_scalar::<u8>(dst, self.0); }
+    }
+}
+
+impl flatbuffers::EndianScalar for KeyboardFallbackKind {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> flatbuffers::Verifiable for KeyboardFallbackKind {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl flatbuffers::SimpleToVerifyInSlice for KeyboardFallbackKind {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_NAVIGATION_INPUT_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MAX_NAVIGATION_INPUT_KIND: u8 = 6;
@@ -9006,7 +9095,8 @@ impl<'a> ShellAction<'a> {
   pub const VT_TEXTURE_ID: flatbuffers::VOffsetT = 10;
   pub const VT_WORKSPACE_ID: flatbuffers::VOffsetT = 12;
   pub const VT_KEYBOARD_INPUT: flatbuffers::VOffsetT = 14;
-  pub const VT_NAVIGATION_INPUT: flatbuffers::VOffsetT = 16;
+  pub const VT_KEYBOARD_FALLBACK: flatbuffers::VOffsetT = 16;
+  pub const VT_NAVIGATION_INPUT: flatbuffers::VOffsetT = 18;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -9022,6 +9112,7 @@ impl<'a> ShellAction<'a> {
     builder.add_monitor_id(args.monitor_id);
     builder.add_workspace_id(args.workspace_id);
     builder.add_navigation_input(args.navigation_input);
+    builder.add_keyboard_fallback(args.keyboard_fallback);
     builder.add_keyboard_input(args.keyboard_input);
     builder.add_has_monitor_id(args.has_monitor_id);
     builder.add_action(args.action);
@@ -9072,6 +9163,13 @@ impl<'a> ShellAction<'a> {
     unsafe { self._tab.get::<KeyboardInputKind>(ShellAction::VT_KEYBOARD_INPUT, Some(KeyboardInputKind::Up)).unwrap()}
   }
   #[inline]
+  pub fn keyboard_fallback(&self) -> KeyboardFallbackKind {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<KeyboardFallbackKind>(ShellAction::VT_KEYBOARD_FALLBACK, Some(KeyboardFallbackKind::None)).unwrap()}
+  }
+  #[inline]
   pub fn navigation_input(&self) -> NavigationInputKind {
     // Safety:
     // Created from valid Table for this object
@@ -9093,6 +9191,7 @@ impl flatbuffers::Verifiable for ShellAction<'_> {
      .visit_field::<i64>("texture_id", Self::VT_TEXTURE_ID, false)?
      .visit_field::<u32>("workspace_id", Self::VT_WORKSPACE_ID, false)?
      .visit_field::<KeyboardInputKind>("keyboard_input", Self::VT_KEYBOARD_INPUT, false)?
+     .visit_field::<KeyboardFallbackKind>("keyboard_fallback", Self::VT_KEYBOARD_FALLBACK, false)?
      .visit_field::<NavigationInputKind>("navigation_input", Self::VT_NAVIGATION_INPUT, false)?
      .finish();
     Ok(())
@@ -9105,6 +9204,7 @@ pub struct ShellActionArgs {
     pub texture_id: i64,
     pub workspace_id: u32,
     pub keyboard_input: KeyboardInputKind,
+    pub keyboard_fallback: KeyboardFallbackKind,
     pub navigation_input: NavigationInputKind,
 }
 impl<'a> Default for ShellActionArgs {
@@ -9117,6 +9217,7 @@ impl<'a> Default for ShellActionArgs {
       texture_id: 0,
       workspace_id: 1,
       keyboard_input: KeyboardInputKind::Up,
+      keyboard_fallback: KeyboardFallbackKind::None,
       navigation_input: NavigationInputKind::Up,
     }
   }
@@ -9152,6 +9253,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellActionBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<KeyboardInputKind>(ShellAction::VT_KEYBOARD_INPUT, keyboard_input, KeyboardInputKind::Up);
   }
   #[inline]
+  pub fn add_keyboard_fallback(&mut self, keyboard_fallback: KeyboardFallbackKind) {
+    self.fbb_.push_slot::<KeyboardFallbackKind>(ShellAction::VT_KEYBOARD_FALLBACK, keyboard_fallback, KeyboardFallbackKind::None);
+  }
+  #[inline]
   pub fn add_navigation_input(&mut self, navigation_input: NavigationInputKind) {
     self.fbb_.push_slot::<NavigationInputKind>(ShellAction::VT_NAVIGATION_INPUT, navigation_input, NavigationInputKind::Up);
   }
@@ -9179,6 +9284,7 @@ impl core::fmt::Debug for ShellAction<'_> {
       ds.field("texture_id", &self.texture_id());
       ds.field("workspace_id", &self.workspace_id());
       ds.field("keyboard_input", &self.keyboard_input());
+      ds.field("keyboard_fallback", &self.keyboard_fallback());
       ds.field("navigation_input", &self.navigation_input());
       ds.finish()
   }

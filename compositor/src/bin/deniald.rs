@@ -35,6 +35,8 @@ mod user_verify;
 mod flutter_event_loop;
 #[path = "deniald/fcitx_keyboard.rs"]
 mod fcitx_keyboard;
+#[path = "deniald/gamepad_shell.rs"]
+mod gamepad_shell;
 #[path = "deniald/flutter_launcher.rs"]
 mod flutter_launcher;
 #[path = "deniald/flutter_runtime.rs"]
