@@ -198,6 +198,28 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           } else {
             controller.openOverview();
           }
+        case DenialShellAction.appDrawer
+            when widget.mobilePresentation && !widget.deskBeside:
+          final state = ref.read(referenceShellProvider);
+          switch (homeApplicationsAction(
+            primaryWindowNull: state.primaryWindow == null,
+            homeTransitionActive: state.homeTransitionActive,
+            overviewVisible: state.overviewVisible,
+            quickSettingsEngaged: state.quickSettingsEngaged,
+            lockLayerVisible: state.lockLayerVisible,
+          )) {
+            case HomeApplicationsAction.toggleDrawer:
+              ref.read(homeDrawerRequestsProvider).toggle();
+            case HomeApplicationsAction.goHome:
+              ref.read(referenceShellProvider.notifier).goHome();
+          }
+        case DenialShellAction.controlCenter:
+          final controller = ref.read(referenceShellProvider.notifier);
+          if (ref.read(referenceShellProvider).quickSettingsEngaged) {
+            controller.closeQuickSettings();
+          } else {
+            controller.openQuickSettings();
+          }
         default:
           break;
       }

@@ -3533,3 +3533,18 @@ fn shell_navigation_state_decodes_and_takes_surface() {
         assert_eq!(bridge.take_navigation_surface(), Some(surface));
     }
 }
+
+#[test]
+fn app_drawer_and_control_center_encode_their_kinds() {
+    let mut bridge = bridge();
+    for (action, kind) in [
+        (ShellAction::AppDrawer, fb::ShellActionKind::AppDrawer),
+        (ShellAction::ControlCenter, fb::ShellActionKind::ControlCenter),
+    ] {
+        let bytes = bridge.encode_shell_action(action, None, None).unwrap();
+        let envelope = fb::root_as_envelope(bytes).unwrap();
+        assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
+        let payload = envelope.payload_as_shell_action().unwrap();
+        assert_eq!(payload.action(), kind);
+    }
+}

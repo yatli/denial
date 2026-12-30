@@ -160,7 +160,11 @@ enum ShellActionKind : ubyte {
   // An input for the visible off-screen keyboard, carrying a KeyboardInputKind.
   KeyboardInput = 21,
   // A D-pad or button input for mobile Home/app drawer or Recents.
-  NavigationInput = 22
+  NavigationInput = 22,
+  // Summon/toggle the mobile app drawer.
+  AppDrawer = 23,
+  // Summon/toggle Control Center (quick settings) from any mode.
+  ControlCenter = 24
 }
 
 // One gamepad or keyboard-driven action on the shell's on-screen keyboard.

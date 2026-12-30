@@ -428,6 +428,14 @@ compositor stops. Existing one-shot control requests are unchanged.
   client window is focused. `app_id` is stable for per-app manual override
   lookup; it does not affect gamepad-aware routing.
 
+The shell's native gamepad bridge also consumes the service's semantic
+`app_drawer` and `control_center` event types, forwarding them as the
+`AppDrawer` and `ControlCenter` shell actions. Both are shell system actions:
+`app_drawer` toggles the mobile app drawer on settled Home (otherwise goes
+Home), and `control_center` toggles Control Center (quick settings) from any
+focused client and from any active shell navigation surface (Home, app drawer
+or Recents).
+
 ## Audio and brightness
 
 System controls remain owned by Denial's persistent native PulseAudio and

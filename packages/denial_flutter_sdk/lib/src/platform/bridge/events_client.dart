@@ -135,6 +135,9 @@ final class BridgeEventsClient {
           wire.ShellActionKind.KeyboardInput => DenialShellAction.keyboardInput,
           wire.ShellActionKind.NavigationInput =>
             DenialShellAction.navigationInput,
+          wire.ShellActionKind.AppDrawer => DenialShellAction.appDrawer,
+          wire.ShellActionKind.ControlCenter =>
+            DenialShellAction.controlCenter,
         };
         final keyboardInput =
             payload.action == wire.ShellActionKind.KeyboardInput

@@ -1176,6 +1176,8 @@ mod tests {
             ShellGamepadEvent::OskToggle,
             ShellGamepadEvent::Home,
             ShellGamepadEvent::Recents,
+            ShellGamepadEvent::AppDrawer,
+            ShellGamepadEvent::ControlCenter,
             ShellGamepadEvent::OskInput {
                 input: KeyboardInput::Space,
                 fallback: None,
@@ -1204,5 +1206,24 @@ mod tests {
         locked.handle_shell_gamepad_event(ShellGamepadEvent::OskToggle);
         assert!(locked.last_user_activity.is_none());
         assert!(locked.pending_shell_actions.is_empty());
+    }
+
+
+    #[test]
+    fn control_center_and_app_drawer_queue_in_navigation_mode() {
+        let mut state = RuntimeState::default();
+        state.navigation_surface = wire::ShellNavigationSurface::Home;
+        state.handle_shell_gamepad_event(crate::gamepad_shell::ShellGamepadEvent::ControlCenter);
+        state.handle_shell_gamepad_event(crate::gamepad_shell::ShellGamepadEvent::AppDrawer);
+        assert!(state.last_user_activity.is_some());
+        let actions = state
+            .pending_shell_actions
+            .iter()
+            .map(|pending| pending.action)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actions,
+            [wire::ShellAction::ControlCenter, wire::ShellAction::AppDrawer]
+        );
     }
 }

@@ -81,6 +81,8 @@ pub(super) enum ShellGamepadEvent {
     OskToggle,
     Home,
     Recents,
+    AppDrawer,
+    ControlCenter,
     OskInput {
         input: KeyboardInput,
         fallback: Option<KeyboardFallback>,
@@ -157,6 +159,8 @@ pub(super) fn parse_message(line: &str) -> Result<Option<ShellGamepadEvent>, Str
         "osk_toggle" => Ok(Some(ShellGamepadEvent::OskToggle)),
         "home" => Ok(Some(ShellGamepadEvent::Home)),
         "recents" => Ok(Some(ShellGamepadEvent::Recents)),
+        "app_drawer" => Ok(Some(ShellGamepadEvent::AppDrawer)),
+        "control_center" => Ok(Some(ShellGamepadEvent::ControlCenter)),
         "osk_input" => {
             if surface != Some(GamepadSurface::Osk) {
                 return Err(format!("osk_input needs surface osk, got {surface:?}"));
@@ -198,6 +202,8 @@ pub(super) fn shell_action_for_event(event: ShellGamepadEvent) -> Option<ShellAc
         ShellGamepadEvent::OskToggle => Some(ShellAction::ToggleKeyboard),
         ShellGamepadEvent::Home => Some(ShellAction::Applications),
         ShellGamepadEvent::Recents => Some(ShellAction::Overview),
+        ShellGamepadEvent::AppDrawer => Some(ShellAction::AppDrawer),
+        ShellGamepadEvent::ControlCenter => Some(ShellAction::ControlCenter),
         ShellGamepadEvent::OskInput { input, fallback } => {
             Some(ShellAction::KeyboardInput { input, fallback })
         }
@@ -636,5 +642,34 @@ mod tests {
         drop(bridge);
         let _ = std::fs::remove_file(&path);
         assert_eq!(declare.trim_end(), DECLARE_LINE);
+    }
+
+
+    #[test]
+    fn parses_app_drawer_and_control_center_from_any_surface() {
+        for (line, expected) in [
+            (
+                r#"{"v":1,"type":"event","event":{"type":"app_drawer"}}"#,
+                ShellAction::AppDrawer,
+            ),
+            (
+                r#"{"v":1,"type":"event","event":{"type":"app_drawer"},"surface":"home"}"#,
+                ShellAction::AppDrawer,
+            ),
+            (
+                r#"{"v":1,"type":"event","event":{"type":"control_center"}}"#,
+                ShellAction::ControlCenter,
+            ),
+            (
+                r#"{"v":1,"type":"event","event":{"type":"control_center"},"surface":"home"}"#,
+                ShellAction::ControlCenter,
+            ),
+            (
+                r#"{"v":1,"type":"event","event":{"type":"control_center"},"surface":"recents"}"#,
+                ShellAction::ControlCenter,
+            ),
+        ] {
+            assert_eq!(action(line), Some(expected), "{line}");
+        }
     }
 }

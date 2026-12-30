@@ -37,6 +37,12 @@ enum DenialShellAction {
   /// One gamepad or keyboard-driven input for mobile Home/app drawer or
   /// Recents; [DenialShellActionEvent.navigationInput] names which.
   navigationInput,
+
+  /// Summon or toggle the mobile app drawer.
+  appDrawer,
+
+  /// Summon or toggle Control Center (quick settings) from any mode.
+  controlCenter,
 }
 
 /// One gamepad or keyboard-driven action on mobile Home/app drawer or Recents.

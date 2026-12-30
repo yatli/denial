@@ -535,6 +535,8 @@ pub enum ShellAction {
         fallback: Option<KeyboardFallback>,
     },
     NavigationInput(NavigationInput),
+    AppDrawer,
+    ControlCenter,
 }
 
 /// What a keyboard input does when its normal effect is unavailable.
@@ -680,6 +682,8 @@ impl ShellAction {
             Self::ToggleKeyboard => fb::ShellActionKind::ToggleKeyboard,
             Self::KeyboardInput { .. } => fb::ShellActionKind::KeyboardInput,
             Self::NavigationInput(_) => fb::ShellActionKind::NavigationInput,
+            Self::AppDrawer => fb::ShellActionKind::AppDrawer,
+            Self::ControlCenter => fb::ShellActionKind::ControlCenter,
         }
     }
 

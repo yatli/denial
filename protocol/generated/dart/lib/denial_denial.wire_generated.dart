@@ -438,7 +438,9 @@ enum ShellActionKind {
   LockScreenEditor(19),
   ToggleKeyboard(20),
   KeyboardInput(21),
-  NavigationInput(22);
+  NavigationInput(22),
+  AppDrawer(23),
+  ControlCenter(24);
 
   final int value;
   const ShellActionKind(this.value);
@@ -468,6 +470,8 @@ enum ShellActionKind {
       case 20: return ShellActionKind.ToggleKeyboard;
       case 21: return ShellActionKind.KeyboardInput;
       case 22: return ShellActionKind.NavigationInput;
+      case 23: return ShellActionKind.AppDrawer;
+      case 24: return ShellActionKind.ControlCenter;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -476,7 +480,7 @@ enum ShellActionKind {
       value == null ? null : ShellActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 22;
+  static const int maxValue = 24;
   static const fb.Reader<ShellActionKind> reader = _ShellActionKindReader();
 }
 
