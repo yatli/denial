@@ -223,6 +223,7 @@ pub(super) struct GamepadFocusSnapshot {
 #[derive(Clone)]
 struct Published<T> {
     state: Arc<Mutex<PublishedState<T>>>,
+    subscribed: Arc<AtomicBool>,
 }
 
 struct PublishedState<T> {
@@ -237,6 +238,7 @@ impl<T: Clone> Published<T> {
                 snapshot,
                 subscribers: Vec::new(),
             })),
+            subscribed: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -259,7 +261,12 @@ impl<T: Clone> Published<T> {
         // of subscribers that left since the last publication.
         wake_subscribers(&mut state.subscribers);
         state.subscribers.push(sender);
+        self.subscribed.store(true, Ordering::Release);
         Ok(receiver)
+    }
+
+    fn has_subscribers(&self) -> bool {
+        self.subscribed.load(Ordering::Acquire)
     }
 
     fn update(&self, snapshot: T, changed: impl FnOnce(&T, &T) -> bool) -> bool {
@@ -269,11 +276,16 @@ impl<T: Clone> Published<T> {
         }
         state.snapshot = snapshot;
         wake_subscribers(&mut state.subscribers);
+        self.subscribed
+            .store(!state.subscribers.is_empty(), Ordering::Release);
         true
     }
 
     fn wake_all(&self) {
-        wake_subscribers(&mut self.lock().subscribers);
+        let mut state = self.lock();
+        wake_subscribers(&mut state.subscribers);
+        self.subscribed
+            .store(!state.subscribers.is_empty(), Ordering::Release);
     }
 }
 
@@ -584,8 +596,12 @@ impl OutputControlPublisher {
         )
     }
 
+    pub(super) fn gamepad_focus_subscribed(&self) -> bool {
+        self.gamepad_focus.has_subscribers()
+    }
+
     pub(super) fn publish_gamepad_focus(&self, snapshot: GamepadFocusSnapshot) -> bool {
-        self.gamepad_focus.publish(snapshot)
+        self.gamepad_focus.has_subscribers() && self.gamepad_focus.publish(snapshot)
     }
 }
 
@@ -3463,17 +3479,9 @@ fn stream_gamepad_focus(
         Err(error) => return write_response(stream, &error),
     };
     write_response(stream, &success_response(request_id, &initial))?;
-    let mut last = initial;
-    loop {
-        let snapshot = publisher.gamepad_focus.snapshot();
-        if snapshot != last {
-            write_response(stream, &gamepad_focus_event(&snapshot))?;
-            last = snapshot;
-        }
-        if stopping.load(Ordering::Acquire) || !wait_for_publication(stream, &mut wake)? {
-            return Ok(());
-        }
-    }
+    stream_published(stream, &mut wake, &publisher.gamepad_focus, initial, stopping, |stream, snapshot| {
+        write_response(stream, &gamepad_focus_event(snapshot))
+    })
 }
 
 fn gamepad_focus_event(snapshot: &GamepadFocusSnapshot) -> Value {
@@ -3494,16 +3502,27 @@ fn stream_settings_documents(
     let mut wake = publisher.settings_documents.subscribe()?;
     let initial = publisher.settings_documents.snapshot();
     write_response(stream, &success_response(request_id, &initial))?;
+    stream_published(stream, &mut wake, &publisher.settings_documents, initial, stopping, |stream, snapshot| {
+        write_response(stream, &success_response(request_id, snapshot))
+    })
+}
+
+fn stream_published<T: Clone + PartialEq>(
+    stream: &mut UnixStream,
+    wake: &mut UnixStream,
+    publisher: &Published<T>,
+    initial: T,
+    stopping: &AtomicBool,
+    write_changed: impl Fn(&mut UnixStream, &T) -> io::Result<()>,
+) -> io::Result<()> {
     let mut last = initial;
     loop {
-        let snapshot = publisher.settings_documents.snapshot();
-        if snapshot.revision > last.revision
-            || (snapshot.revision == last.revision && snapshot.document != last.document)
-        {
-            write_response(stream, &success_response(request_id, &snapshot))?;
+        let snapshot = publisher.snapshot();
+        if snapshot != last {
+            write_changed(stream, &snapshot)?;
             last = snapshot;
         }
-        if stopping.load(Ordering::Acquire) || !wait_for_publication(stream, &mut wake)? {
+        if stopping.load(Ordering::Acquire) || !wait_for_publication(stream, wake)? {
             return Ok(());
         }
     }

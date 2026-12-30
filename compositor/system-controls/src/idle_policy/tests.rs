@@ -1683,7 +1683,11 @@ fn held_input_blocks_idle_timeouts_until_release() {
     let now = Instant::now();
     let mut policy = IdlePolicy::default();
     policy.configure(
-        configuration(None, Some(Duration::from_secs(60)), Some(Duration::from_secs(120))),
+        configuration(
+            None,
+            Some(Duration::from_secs(60)),
+            Some(Duration::from_secs(120)),
+        ),
         now,
     );
     policy.note_activity(now);
@@ -1704,14 +1708,25 @@ fn held_input_blocks_idle_timeouts_until_release() {
     );
     assert!(
         policy
-            .evaluate(released + Duration::from_secs(59), false, [(output(1), true)])
+            .evaluate(
+                released + Duration::from_secs(59),
+                false,
+                [(output(1), true)]
+            )
             .power_requests
             .is_empty()
     );
-    let actions = policy.evaluate(released + Duration::from_secs(60), false, [(output(1), true)]);
-    assert!(actions.power_requests.iter().any(|request| {
-        request.output == output(1) && !request.powered
-    }));
+    let actions = policy.evaluate(
+        released + Duration::from_secs(60),
+        false,
+        [(output(1), true)],
+    );
+    assert!(
+        actions
+            .power_requests
+            .iter()
+            .any(|request| { request.output == output(1) && !request.powered })
+    );
 }
 
 #[test]
@@ -1744,7 +1759,7 @@ fn held_input_also_holds_the_phone_panel() {
             .map(|request| (request.output, request.powered)),
         Some((phone, false))
     );
-
+}
 
 #[test]
 fn non_activity_hold_release_does_not_restart_the_idle_timer() {
@@ -1758,10 +1773,19 @@ fn non_activity_hold_release_does_not_restart_the_idle_timer() {
     // A volume key on a dark phone is held but is not user activity.
     policy.set_input_held(true, false, now);
     let held_for = now + Duration::from_secs(120);
-    assert!(policy.evaluate(held_for, false, [(output(1), true)]).power_requests.is_empty());
+    assert!(
+        policy
+            .evaluate(held_for, false, [(output(1), true)])
+            .power_requests
+            .is_empty()
+    );
     policy.set_input_held(false, false, held_for);
     // The deadline still counts from the earlier activity, not the release.
     let actions = policy.evaluate(held_for, false, [(output(1), true)]);
-    assert!(actions.power_requests.iter().any(|request| !request.powered));
-}
+    assert!(
+        actions
+            .power_requests
+            .iter()
+            .any(|request| !request.powered)
+    );
 }

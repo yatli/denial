@@ -6,6 +6,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'shell_navigation_steps.dart';
 
+/// A synchronous broadcast stream with the same closed-controller guard as
+/// the shell's navigation/OSK/drawer request controllers.
+class BroadcastSignal<T> {
+  final _values = StreamController<T>.broadcast(sync: true);
+
+  Stream<T> get stream => _values.stream;
+
+  void add(T value) {
+    if (!_values.isClosed) _values.add(value);
+  }
+
+  void dispose() {
+    unawaited(_values.close());
+  }
+}
+
 /// Delivers gamepad and keyboard-driven inputs to the active Home/app drawer
 /// or Recents surface.
 ///
@@ -13,19 +29,13 @@ export 'shell_navigation_steps.dart';
 /// handles Recents itself and forwards Home inputs here, where the Home
 /// surface, its app drawer and the grid listen.
 class ShellNavigationInputController {
-  final _inputs = StreamController<DenialShellNavigationInput>.broadcast(
-    sync: true,
-  );
+  final _inputs = BroadcastSignal<DenialShellNavigationInput>();
 
   Stream<DenialShellNavigationInput> get inputs => _inputs.stream;
 
-  void send(DenialShellNavigationInput input) {
-    if (!_inputs.isClosed) _inputs.add(input);
-  }
+  void send(DenialShellNavigationInput input) => _inputs.add(input);
 
-  void dispose() {
-    unawaited(_inputs.close());
-  }
+  void dispose() => _inputs.dispose();
 }
 
 final shellNavigationInputProvider = Provider<ShellNavigationInputController>((
@@ -38,17 +48,13 @@ final shellNavigationInputProvider = Provider<ShellNavigationInputController>((
 
 /// Asks the Home surface to toggle its app drawer (short Mode on Home).
 class HomeDrawerRequestController {
-  final _toggles = StreamController<void>.broadcast(sync: true);
+  final _toggles = BroadcastSignal<void>();
 
   Stream<void> get toggles => _toggles.stream;
 
-  void toggle() {
-    if (!_toggles.isClosed) _toggles.add(null);
-  }
+  void toggle() => _toggles.add(null);
 
-  void dispose() {
-    unawaited(_toggles.close());
-  }
+  void dispose() => _toggles.dispose();
 }
 
 final homeDrawerRequestsProvider = Provider<HomeDrawerRequestController>((ref) {
@@ -69,29 +75,35 @@ class ShellNavigationFocus {
   final String? homeFocusId;
   final String? drawerFocusId;
   final int? recentsCardId;
+
+  static const _unset = Object();
+
+  ShellNavigationFocus copyWith({
+    Object? homeFocusId = _unset,
+    Object? drawerFocusId = _unset,
+    Object? recentsCardId = _unset,
+  }) => ShellNavigationFocus(
+    homeFocusId: identical(homeFocusId, _unset)
+        ? this.homeFocusId
+        : homeFocusId as String?,
+    drawerFocusId: identical(drawerFocusId, _unset)
+        ? this.drawerFocusId
+        : drawerFocusId as String?,
+    recentsCardId: identical(recentsCardId, _unset)
+        ? this.recentsCardId
+        : recentsCardId as int?,
+  );
 }
 
 class ShellNavigationFocusController extends Notifier<ShellNavigationFocus> {
   @override
   ShellNavigationFocus build() => const ShellNavigationFocus();
 
-  void setHomeFocus(String? id) => state = ShellNavigationFocus(
-    homeFocusId: id,
-    drawerFocusId: state.drawerFocusId,
-    recentsCardId: state.recentsCardId,
-  );
+  void setHomeFocus(String? id) => state = state.copyWith(homeFocusId: id);
 
-  void setDrawerFocus(String? id) => state = ShellNavigationFocus(
-    homeFocusId: state.homeFocusId,
-    drawerFocusId: id,
-    recentsCardId: state.recentsCardId,
-  );
+  void setDrawerFocus(String? id) => state = state.copyWith(drawerFocusId: id);
 
-  void setRecentsFocus(int? id) => state = ShellNavigationFocus(
-    homeFocusId: state.homeFocusId,
-    drawerFocusId: state.drawerFocusId,
-    recentsCardId: id,
-  );
+  void setRecentsFocus(int? id) => state = state.copyWith(recentsCardId: id);
 }
 
 final shellNavigationFocusProvider =

@@ -3818,6 +3818,32 @@ class _SwipeTrailPainter extends CustomPainter {
 /// Three suggestions, the one a space commits in the middle, and at the
 /// right end the key that shows and hides the shortcut row, lit while it
 /// shows; none where [shortcuts] is null.
+class _OskHighlightPill extends StatelessWidget {
+  const _OskHighlightPill({
+    required this.focused,
+    required this.accent,
+    required this.child,
+  });
+
+  final bool focused;
+  final Color accent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!focused) return child;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accent, width: 2),
+      ),
+      child: child,
+    );
+  }
+}
+
 class _SuggestionStrip extends StatelessWidget {
   const _SuggestionStrip({
     required this.words,
@@ -3931,20 +3957,11 @@ class _SuggestionStrip extends StatelessWidget {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: focused
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: accent, width: 2),
-                        ),
-                        child: label,
-                      )
-                    : label,
+                child: _OskHighlightPill(
+                  focused: focused,
+                  accent: accent,
+                  child: label,
+                ),
               ),
             ),
           ),
@@ -4195,23 +4212,11 @@ class _CandidateStripState extends State<_CandidateStrip> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Center(
-                              child: focused
-                                  ? Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: accent.withValues(alpha: 0.16),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: accent,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: label,
-                                    )
-                                  : label,
+                              child: _OskHighlightPill(
+                                focused: focused,
+                                accent: accent,
+                                child: label,
+                              ),
                             ),
                           ),
                         );

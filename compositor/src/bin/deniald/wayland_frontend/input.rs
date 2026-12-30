@@ -3758,6 +3758,23 @@ pub(super) fn execute_shortcut_disposition(
     execute_shortcut_disposition_at(state, disposition, None)
 }
 
+/// Routes the launcher shortcut to the shell's Applications action on the
+/// mobile shell without a desk; `None` means the desktop plugin action path.
+fn mobile_applications_shortcut(state: &mut RuntimeState) -> Option<bool> {
+    if !state
+        .wayland
+        .as_ref()
+        .is_some_and(|frontend| frontend.mobile_without_desk())
+    {
+        return None;
+    }
+    if state.secure_session_locked() {
+        return Some(false);
+    }
+    state.queue_shell_action(super::super::wire::ShellAction::Applications, None);
+    Some(true)
+}
+
 fn execute_shortcut_disposition_at(
     state: &mut RuntimeState,
     disposition: ShortcutDisposition,
@@ -3791,37 +3808,21 @@ fn execute_shortcut_disposition_at(
             true
         }
         ShortcutDisposition::PluginAction(id) => {
-            if state.secure_session_locked() {
-                return false;
-            }
-            // The mobile shell has no desktop launcher plugin action: its
-            // default Super binding still targets that action, so route it to
-            // the shell's Applications action (home) instead.
-            if state
-                .wayland
-                .as_ref()
-                .is_some_and(|frontend| frontend.mobile_without_desk())
-                && id == crate::plugin_actions::LEGACY_LAUNCHER_ACTION
+            if id == crate::plugin_actions::LEGACY_LAUNCHER_ACTION
+                && let Some(handled) = mobile_applications_shortcut(state)
             {
-                state.queue_shell_action(super::super::wire::ShellAction::Applications, None);
-                true
+                handled
+            } else if state.secure_session_locked() {
+                false
             } else {
                 state.plugin_actions.queue(id, None)
             }
         }
         ShortcutDisposition::RequestApplications => {
-            if state.secure_session_locked() {
-                return false;
-            }
-            // The mobile shell has no dashboard or launcher plugin action:
-            // its Applications action goes home, as the bottom gesture does.
-            if state
-                .wayland
-                .as_ref()
-                .is_some_and(|frontend| frontend.mobile_without_desk())
-            {
-                state.queue_shell_action(super::super::wire::ShellAction::Applications, None);
-                true
+            if let Some(handled) = mobile_applications_shortcut(state) {
+                handled
+            } else if state.secure_session_locked() {
+                false
             } else {
                 state
                     .plugin_actions

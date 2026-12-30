@@ -10,12 +10,18 @@ void main() {
       bool overviewVisible = false,
       bool quickSettingsEngaged = false,
       bool lockLayerVisible = false,
+      bool launchTransitionActive = false,
+      bool gestureIdle = true,
+      bool edgePanelVisible = false,
     }) => homeApplicationsAction(
       primaryWindowNull: primaryWindowNull,
       homeTransitionActive: homeTransitionActive,
       overviewVisible: overviewVisible,
       quickSettingsEngaged: quickSettingsEngaged,
       lockLayerVisible: lockLayerVisible,
+      launchTransitionActive: launchTransitionActive,
+      gestureIdle: gestureIdle,
+      edgePanelVisible: edgePanelVisible,
     );
 
     test('toggles the app drawer on settled Home', () {
@@ -36,8 +42,96 @@ void main() {
           action(homeTransitionActive: true),
           HomeApplicationsAction.goHome,
         );
+        expect(
+          action(launchTransitionActive: true),
+          HomeApplicationsAction.goHome,
+        );
+        expect(action(gestureIdle: false), HomeApplicationsAction.goHome);
+        expect(action(edgePanelVisible: true), HomeApplicationsAction.goHome);
       },
     );
+  });
+
+  group('Navigation surface predicate', () {
+    ShellNavigationSurface surface({
+      bool mobilePresentation = true,
+      bool deskBeside = false,
+      bool lockLayerVisible = false,
+      bool quickSettingsEngaged = false,
+      bool edgePanelVisible = false,
+      bool overviewVisible = false,
+      bool primaryWindowNull = true,
+      bool homeTransitionActive = false,
+      bool launchTransitionActive = false,
+      bool gestureIdle = true,
+    }) => shellNavigationSurfaceFor(
+      mobilePresentation: mobilePresentation,
+      deskBeside: deskBeside,
+      lockLayerVisible: lockLayerVisible,
+      quickSettingsEngaged: quickSettingsEngaged,
+      edgePanelVisible: edgePanelVisible,
+      overviewVisible: overviewVisible,
+      primaryWindowNull: primaryWindowNull,
+      homeTransitionActive: homeTransitionActive,
+      launchTransitionActive: launchTransitionActive,
+      gestureIdle: gestureIdle,
+    );
+
+    test('reports home/recents only while inputs are accepted', () {
+      expect(surface(), ShellNavigationSurface.home);
+      expect(surface(homeTransitionActive: true), ShellNavigationSurface.home);
+      expect(surface(overviewVisible: true), ShellNavigationSurface.recents);
+      expect(
+        surface(overviewVisible: true, edgePanelVisible: true),
+        ShellNavigationSurface.none,
+      );
+      expect(surface(edgePanelVisible: true), ShellNavigationSurface.none);
+      expect(surface(quickSettingsEngaged: true), ShellNavigationSurface.none);
+      expect(surface(lockLayerVisible: true), ShellNavigationSurface.none);
+      expect(
+        surface(launchTransitionActive: true),
+        ShellNavigationSurface.none,
+      );
+      expect(surface(gestureIdle: false), ShellNavigationSurface.none);
+      expect(surface(primaryWindowNull: false), ShellNavigationSurface.none);
+      expect(surface(deskBeside: true), ShellNavigationSurface.none);
+      expect(surface(mobilePresentation: false), ShellNavigationSurface.none);
+    });
+  });
+
+  group('Home Back', () {
+    test('dismisses overlays before returning to page 0', () {
+      expect(
+        homeBackAction(
+          editing: true,
+          pickerOpen: false,
+          dragActive: false,
+          resizeActive: false,
+          onFirstPage: false,
+        ),
+        HomeBackAction.dismissOverlay,
+      );
+      expect(
+        homeBackAction(
+          editing: false,
+          pickerOpen: false,
+          dragActive: false,
+          resizeActive: false,
+          onFirstPage: false,
+        ),
+        HomeBackAction.firstPage,
+      );
+      expect(
+        homeBackAction(
+          editing: false,
+          pickerOpen: false,
+          dragActive: false,
+          resizeActive: false,
+          onFirstPage: true,
+        ),
+        HomeBackAction.stay,
+      );
+    });
   });
 
   group('Recents and app drawer stepping', () {

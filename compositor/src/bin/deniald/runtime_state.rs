@@ -356,7 +356,9 @@ impl RuntimeState {
     }
 
     pub(super) fn publish_gamepad_focus(&self) {
-        if let Some(publisher) = self.output_control.as_ref() {
+        if let Some(publisher) = self.output_control.as_ref()
+            && publisher.gamepad_focus_subscribed()
+        {
             publisher.publish_gamepad_focus(self.gamepad_focus_snapshot());
         }
     }

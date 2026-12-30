@@ -242,15 +242,51 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     }
   }
 
+  void _returnToFirstPage() {
+    final grid = this.grid;
+    if (grid == null || grid.page == 0) return;
+    unawaited(
+      _pages.animateToPage(
+        0,
+        duration: Motion.scaled(const Duration(milliseconds: 320)),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void _handleNavigationInput(DenialShellNavigationInput input) {
     if (!mounted || !widget.active || !widget.interactive) return;
-    if (_editing || _pickerOpen || drag.active || resize.active) return;
-    if (_drawer.value > 0.001) return;
-    if (folders.open.value != null) {
-      if (input == DenialShellNavigationInput.back) folders.close();
+    final grid = this.grid;
+    if (input == DenialShellNavigationInput.back) {
+      if (_drawer.value > 0.001) return;
+      if (folders.open.value != null) {
+        folders.close();
+        return;
+      }
+      final action = homeBackAction(
+        editing: _editing,
+        pickerOpen: _pickerOpen,
+        dragActive: drag.active,
+        resizeActive: resize.active,
+        onFirstPage: (grid?.page ?? 0) == 0,
+      );
+      if (action == HomeBackAction.dismissOverlay) {
+        if (_editing || _pickerOpen) {
+          setState(() {
+            _editing = false;
+            _pickerOpen = false;
+          });
+        }
+        if (drag.active) drag.abandon();
+        if (resize.active) resize.exit();
+        _scheduleWidgetSync();
+      }
+      if (action != HomeBackAction.stay) _returnToFirstPage();
       return;
     }
-    final grid = this.grid;
+    if (_editing || _pickerOpen || drag.active || resize.active) return;
+    if (_drawer.value > 0.001) return;
+    if (folders.open.value != null) return;
     final geometry = _geometry;
     if (grid == null || geometry == null) return;
     final items = <({int index, HomeGridItem item, OskFocusRect rect})>[];
@@ -306,15 +342,6 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
           launch(entry.item, iconRect);
         }
       case DenialShellNavigationInput.back:
-        if (grid.page > 0) {
-          unawaited(
-            _pages.animateToPage(
-              0,
-              duration: Motion.scaled(const Duration(milliseconds: 320)),
-              curve: Curves.easeOutCubic,
-            ),
-          );
-        }
       case DenialShellNavigationInput.kill:
         break;
     }

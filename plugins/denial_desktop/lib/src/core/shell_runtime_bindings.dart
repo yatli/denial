@@ -185,6 +185,9 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
             overviewVisible: state.overviewVisible,
             quickSettingsEngaged: state.quickSettingsEngaged,
             lockLayerVisible: state.lockLayerVisible,
+            launchTransitionActive: state.launchTransitionActive,
+            gestureIdle: state.gesture == GestureDragPhase.idle,
+            edgePanelVisible: state.edgePanelVisible,
           )) {
             case HomeApplicationsAction.toggleDrawer:
               ref.read(homeDrawerRequestsProvider).toggle();
@@ -219,20 +222,23 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
   DenialShellNavigationSurface _navigationSurfaceFor(
     ReferenceShellState state,
   ) {
-    if (!widget.mobilePresentation || widget.deskBeside) {
-      return DenialShellNavigationSurface.none;
-    }
-    if (state.lockLayerVisible || state.quickSettingsEngaged) {
-      return DenialShellNavigationSurface.none;
-    }
-    if (state.overviewVisible) return DenialShellNavigationSurface.recents;
-    final home = state.primaryWindow == null || state.homeTransitionActive;
-    if (home &&
-        !state.launchTransitionActive &&
-        state.gesture == GestureDragPhase.idle) {
-      return DenialShellNavigationSurface.home;
-    }
-    return DenialShellNavigationSurface.none;
+    final surface = shellNavigationSurfaceFor(
+      mobilePresentation: widget.mobilePresentation,
+      deskBeside: widget.deskBeside,
+      lockLayerVisible: state.lockLayerVisible,
+      quickSettingsEngaged: state.quickSettingsEngaged,
+      edgePanelVisible: state.edgePanelVisible,
+      overviewVisible: state.overviewVisible,
+      primaryWindowNull: state.primaryWindow == null,
+      homeTransitionActive: state.homeTransitionActive,
+      launchTransitionActive: state.launchTransitionActive,
+      gestureIdle: state.gesture == GestureDragPhase.idle,
+    );
+    return switch (surface) {
+      ShellNavigationSurface.none => DenialShellNavigationSurface.none,
+      ShellNavigationSurface.home => DenialShellNavigationSurface.home,
+      ShellNavigationSurface.recents => DenialShellNavigationSurface.recents,
+    };
   }
 
   void _reportNavigationSurface(DenialShellNavigationSurface surface) {
@@ -264,10 +270,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
   void _handleNavigationInput(DenialShellNavigationInput input) {
     final state = ref.read(referenceShellProvider);
     final surface = _navigationSurfaceFor(state);
-    if (state.edgePanelVisible ||
-        surface == DenialShellNavigationSurface.none) {
-      return;
-    }
+    if (surface == DenialShellNavigationSurface.none) return;
     if (surface == DenialShellNavigationSurface.recents) {
       _handleRecentsNavigation(input);
     } else {
