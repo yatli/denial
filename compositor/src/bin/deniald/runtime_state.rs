@@ -772,8 +772,24 @@ impl RuntimeState {
         !self.held_input_holds.is_empty()
     }
 
-    fn synchronize_input_held(&mut self, activity: bool, now: Instant) {
-        self.idle_policy.set_input_held(self.input_held(), activity, now);
+    fn synchronize_input_held(
+        &mut self,
+        pressed: bool,
+        activity: bool,
+        now: Instant,
+    ) {
+        let held = self.input_held();
+        // Only a press records activity; releasing while another hold remains
+        // keeps the existing record, releasing the last hold restarts timers
+        // only when the release itself is activity (not suppressed).
+        let activity = if pressed {
+            activity
+        } else if held {
+            false
+        } else {
+            activity
+        };
+        self.idle_policy.set_input_held(held, activity, now);
     }
 
     fn note_input_hold(
@@ -791,7 +807,7 @@ impl RuntimeState {
             self.held_input_holds.remove(&entry)
         };
         if changed {
-            self.synchronize_input_held(pressed && activity, Instant::now());
+            self.synchronize_input_held(pressed, activity, Instant::now());
         }
     }
 
@@ -832,7 +848,7 @@ impl RuntimeState {
             InputHold::Touch => !touch,
         });
         if self.held_input_holds.len() != before {
-            self.synchronize_input_held(false, Instant::now());
+            self.synchronize_input_held(false, true, Instant::now());
         }
     }
 
@@ -1262,6 +1278,21 @@ mod tests {
         state.note_input_touch("touch", 2, true, false);
         assert!(state.idle_policy.next_deadline().is_none());
         state.note_input_touch("touch", 2, false, false);
+        assert!(state.idle_policy.next_deadline().unwrap() <= now);
+    }
+
+
+    #[test]
+    fn suppressed_touch_up_clears_hold_without_resetting_timers() {
+        let now = Instant::now();
+        let old = now - Duration::from_secs(120);
+        let mut state = RuntimeState::default();
+        state.idle_policy.configure(test_idle_configuration(), old);
+        // Accepted Down (activity hold) then suppressed Up/Cancel.
+        state.note_input_touch("touch", 1, true, true);
+        assert!(state.idle_policy.next_deadline().is_none());
+        state.note_input_touch("touch", 1, false, false);
+        assert!(state.held_input_holds.is_empty());
         assert!(state.idle_policy.next_deadline().unwrap() <= now);
     }
 }

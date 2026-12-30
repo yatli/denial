@@ -1701,7 +1701,7 @@ fn held_input_blocks_idle_timeouts_until_release() {
     assert!(!actions.suspend);
 
     let released = held_for + Duration::from_secs(1);
-    policy.set_input_held(false, false, released);
+    policy.set_input_held(false, true, released);
     assert_eq!(
         policy.next_deadline(),
         Some(released + Duration::from_secs(60))
@@ -1747,7 +1747,7 @@ fn held_input_also_holds_the_phone_panel() {
             .is_none()
     );
     let released = now + Duration::from_secs(121);
-    policy.set_input_held(false, false, released);
+    policy.set_input_held(false, true, released);
     assert!(
         policy
             .evaluate_phone(released + Duration::from_secs(59), false, true)

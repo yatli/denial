@@ -1001,7 +1001,10 @@ impl IdlePolicy {
             return;
         }
         self.input_held = false;
-        if std::mem::take(&mut self.input_held_activity) {
+        let was_activity = std::mem::take(&mut self.input_held_activity);
+        // A suppressed release (for example a touch lifted while the panel is
+        // off) clears the hold without acting as fresh activity.
+        if was_activity && activity {
             self.reset_idle_interval(now);
             self.note_used();
             if let Some(phone) = self.phone.as_mut() {

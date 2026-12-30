@@ -2863,6 +2863,7 @@ fn process_input_event(
 
     let mut touch_output_id = None;
     let mut touch_mapping = None;
+    let mut touch_suppressed = false;
     {
         use crate::screen_off_touch::Event as TouchPowerEvent;
         let touch = match &event {
@@ -2910,48 +2911,49 @@ fn process_input_event(
             // The root fingerprint listener has its own read-only evdev stream.
             // Only its bounded presentation or an explicit wake gesture/button
             // may wake this panel; raw DOWN/MOTION must not expose the lock UI.
-            if state
+            touch_suppressed = state
                 .screen_off_touch
-                .suppress(device.sysname(), touch, powered)
-            {
-                return false;
-            }
+                .suppress(device.sysname(), touch, powered);
         }
     }
-
-    if state.fingerprint.active()
-        && matches!(
-            &event,
-            InputEvent::TouchDown { .. }
-                | InputEvent::TouchMotion { .. }
-                | InputEvent::TouchUp { .. }
-                | InputEvent::TouchCancel { .. }
-                | InputEvent::TouchFrame { .. }
-        )
-    {
-        return false;
-    }
-    // Only touches that survived suppression hold idle timeouts/restart them.
+    let suppressed = touch_suppressed
+        || (state.fingerprint.active()
+            && matches!(
+                &event,
+                InputEvent::TouchDown { .. }
+                    | InputEvent::TouchMotion { .. }
+                    | InputEvent::TouchUp { .. }
+                    | InputEvent::TouchCancel { .. }
+                    | InputEvent::TouchFrame { .. }
+            ));
+    // Release a kept touch slot even when its Up/Cancel is suppressed: a
+    // suppressed Down does not start a hold, and a suppressed Up/Cancel clears
+    // an earlier accepted hold without counting as fresh activity.
     match &event {
-        InputEvent::TouchDown { event, .. } => state.note_input_touch(
-            event.device().sysname(),
-            i32::from(event.slot()) as u32,
-            true,
-            true,
-        ),
+        InputEvent::TouchDown { event, .. } => {
+            let slot = i32::from(event.slot()) as u32;
+            if suppressed {
+                state.note_input_touch(event.device().sysname(), slot, false, false);
+            } else {
+                state.note_input_touch(event.device().sysname(), slot, true, true);
+            }
+        }
         InputEvent::TouchUp { event, .. } => state.note_input_touch(
             event.device().sysname(),
             i32::from(event.slot()) as u32,
             false,
-            true,
+            !suppressed,
         ),
         InputEvent::TouchCancel { event, .. } => state.note_input_touch(
             event.device().sysname(),
             i32::from(event.slot()) as u32,
             false,
-            true,
+            !suppressed,
         ),
         _ => {}
+    }
+    if suppressed {
+        return false;
     }
 
     // libinput's own event type has an inherent `switch()`; ask Smithay's.
