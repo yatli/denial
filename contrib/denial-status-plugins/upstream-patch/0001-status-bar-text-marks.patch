@@ -1,0 +1,140 @@
+diff --git a/docs/PLUGIN_DEVELOPMENT.md b/docs/PLUGIN_DEVELOPMENT.md
+index e1ca0def..aacaca9b 100644
+--- a/docs/PLUGIN_DEVELOPMENT.md
++++ b/docs/PLUGIN_DEVELOPMENT.md
+@@ -670,12 +670,15 @@ them all:
+ |---|---|---|
+ | `ShellDashboardCard` | `dashboard.dart` | A card in the desktop's dashboard |
+ | `ShellQuickTile` | `dashboard.dart` | A tile in the phone's quick settings |
+-| `ShellStatusMark` | `status_bar.dart` | A mark in the phone's status bar, for a state the user left on |
++| `ShellStatusMark` | `status_bar.dart` | A mark in the phone's status bar, for a state the user left on: an icon, a short text, or both |
+ | `ShellLauncherSource` | `launcher.dart` | Results in the launcher's search |
+ | `ShellLockWidget` | `lock_screen.dart` | A widget on the lock screen |
+ 
+ Anyone can read the lock screen: show nothing private there. A status mark
+-shows there too unless its state says `private`.
++shows there too unless its state says `private`. A mark's `StatusMarkState`
++carries a single-color `icon`, a short visible `text`, or both; its `label`
++is what a screen reader says. Keep `text` short and language-independent,
++like `3.2W` or `Ctrl`.
+ 
+ ## Offer options in Settings
+ 
+diff --git a/packages/denial_flutter_sdk/lib/status_bar.dart b/packages/denial_flutter_sdk/lib/status_bar.dart
+index c7d2b3b8..e0742ec0 100644
+--- a/packages/denial_flutter_sdk/lib/status_bar.dart
++++ b/packages/denial_flutter_sdk/lib/status_bar.dart
+@@ -22,14 +22,25 @@ abstract interface class ShellStatusMark {
+ @immutable
+ final class StatusMarkState {
+   const StatusMarkState({
+-    required this.icon,
++    this.icon,
++    this.text,
+     required this.label,
+     this.private = false,
+-  });
++  }) : assert(
++         icon != null || (text != null && text != ''),
++         'A status mark needs an icon or a text.',
++       );
+ 
+   /// A single-color symbol; the host sizes it so its drawn part is as tall
+-  /// as the built-in marks, and colors it as they are.
+-  final IconData icon;
++  /// as the built-in marks, and colors it as they are. A mark may show an
++  /// icon, a short text, or both.
++  final IconData? icon;
++
++  /// Short, glanceable text drawn in the status row after [icon] (or alone),
++  /// e.g. `3.2W`, `38°C` or `Ctrl`. The host trims it, draws it in the row's
++  /// own type and color, and ellipsizes text longer than the mark's budget;
++  /// keep it short. Null shows no text.
++  final String? text;
+ 
+   /// What a screen reader says for the mark.
+   final String label;
+diff --git a/plugins/denial_desktop/lib/src/widgets/shade/plugin_status_marks.dart b/plugins/denial_desktop/lib/src/widgets/shade/plugin_status_marks.dart
+index 49b67b56..5ed98373 100644
+--- a/plugins/denial_desktop/lib/src/widgets/shade/plugin_status_marks.dart
++++ b/plugins/denial_desktop/lib/src/widgets/shade/plugin_status_marks.dart
+@@ -1,5 +1,6 @@
+ import 'package:denial_flutter_sdk/shell_theme.dart';
+ import 'package:denial_flutter_sdk/status_bar.dart';
++import 'package:denial_flutter_sdk/tokens.dart';
+ import 'package:flutter/widgets.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+@@ -37,23 +38,61 @@ class PluginStatusMarks extends ConsumerWidget {
+     for (final mark in marks) {
+       final state = mark.watch(context, ref);
+       if (state == null || (lockScreen && state.private)) continue;
++      final icon = state.icon;
++      final text = state.text?.trim();
++      final hasText = text != null && text.isNotEmpty;
++      if (icon == null && !hasText) continue;
+       children
+         ..add(
+           Semantics(
+             key: ValueKey(mark.id),
+             label: state.label,
+             excludeSemantics: true,
+-            child: SizedBox.square(
+-              dimension: metrics.iconHeight,
+-              child: OverflowBox(
+-                maxWidth: double.infinity,
+-                maxHeight: double.infinity,
+-                child: Icon(
+-                  state.icon,
+-                  size: metrics.iconHeight * _symbolScale,
+-                  color: foreground,
+-                ),
+-              ),
++            child: Row(
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                if (icon != null)
++                  SizedBox.square(
++                    dimension: metrics.iconHeight,
++                    child: OverflowBox(
++                      maxWidth: double.infinity,
++                      maxHeight: double.infinity,
++                      child: Icon(
++                        icon,
++                        size: metrics.iconHeight * _symbolScale,
++                        color: foreground,
++                      ),
++                    ),
++                  ),
++                if (icon != null && hasText) SizedBox(width: metrics.labelGap),
++                if (hasText)
++                  StatusCapCentred(
++                    extent: metrics.iconHeight,
++                    fontSize: metrics.labelSize,
++                    // A plugin cannot make one mark wider than the row's
++                    // own text budget; longer text is ellipsized rather than
++                    // overflowing the status row.
++                    child: ConstrainedBox(
++                      constraints: BoxConstraints(
++                        maxWidth: metrics.iconHeight * 12,
++                      ),
++                      child: Text(
++                        text,
++                        maxLines: 1,
++                        softWrap: false,
++                        overflow: TextOverflow.ellipsis,
++                        style: ShellText.base.copyWith(
++                          color: foreground,
++                          fontSize: metrics.labelSize,
++                          height: 1,
++                          fontWeight: FontWeight.w700,
++                          letterSpacing: 0,
++                          fontFeatures: const [FontFeature.tabularFigures()],
++                        ),
++                      ),
++                    ),
++                  ),
++              ],
+             ),
+           ),
+         )
