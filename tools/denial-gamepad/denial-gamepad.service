@@ -1,0 +1,21 @@
+[Unit]
+Description=Denial gamepad service (generic evdev gamepads, uinput m/k, focus routing)
+PartOf=denial-session.target
+After=denial-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/denial-gamepad
+Restart=on-failure
+RestartSec=2
+# User-session service: reads evdev gamepads and writes /dev/uinput via the udev rules
+# (input/uaccess), creates $XDG_RUNTIME_DIR/denial/gamepad.sock, talks to the compositor's
+# control socket for gamepad.focus.get/subscribe. No root.
+Environment=XDG_RUNTIME_DIR=%t
+# Optional overrides:
+# Environment=DENIAL_GAMEPAD_SOCKET=%t/denial/gamepad.sock
+# Environment=DENIAL_CONTROL_SOCKET=%t/denial/control.sock
+# Environment=DENIAL_GAMEPAD_CONFIG=%h/.config/denial/gamepad.json
+
+[Install]
+WantedBy=denial-session.target

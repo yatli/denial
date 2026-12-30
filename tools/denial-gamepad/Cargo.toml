@@ -1,0 +1,19 @@
+[package]
+name = "denial-gamepad-service"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Generic Denial gamepad service: Linux evdev gamepads, uinput m/k, gamepad.json mapping, gamepad-aware focus routing"
+publish = false
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[[bin]]
+name = "denial-gamepad"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+strip = true
