@@ -180,14 +180,8 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
             when widget.mobilePresentation && !widget.deskBeside:
           final state = ref.read(referenceShellProvider);
           switch (homeApplicationsAction(
-            primaryWindowNull: state.primaryWindow == null,
+            surface: _shellNavigationSurface(state),
             homeTransitionActive: state.homeTransitionActive,
-            overviewVisible: state.overviewVisible,
-            quickSettingsEngaged: state.quickSettingsEngaged,
-            lockLayerVisible: state.lockLayerVisible,
-            launchTransitionActive: state.launchTransitionActive,
-            gestureIdle: state.gesture == GestureDragPhase.idle,
-            edgePanelVisible: state.edgePanelVisible,
           )) {
             case HomeApplicationsAction.toggleDrawer:
               ref.read(homeDrawerRequestsProvider).toggle();
@@ -219,27 +213,27 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     });
   }
 
+  ShellNavigationSurface _shellNavigationSurface(ReferenceShellState state) =>
+      shellNavigationSurfaceFor(
+        mobilePresentation: widget.mobilePresentation,
+        deskBeside: widget.deskBeside,
+        lockLayerVisible: state.lockLayerVisible,
+        quickSettingsEngaged: state.quickSettingsEngaged,
+        edgePanelEngaged: state.edgePanelEngaged,
+        overviewVisible: state.overviewVisible,
+        primaryWindowNull: state.primaryWindow == null,
+        homeTransitionActive: state.homeTransitionActive,
+        launchTransitionActive: state.launchTransitionActive,
+        gestureIdle: state.gesture == GestureDragPhase.idle,
+      );
+
   DenialShellNavigationSurface _navigationSurfaceFor(
     ReferenceShellState state,
-  ) {
-    final surface = shellNavigationSurfaceFor(
-      mobilePresentation: widget.mobilePresentation,
-      deskBeside: widget.deskBeside,
-      lockLayerVisible: state.lockLayerVisible,
-      quickSettingsEngaged: state.quickSettingsEngaged,
-      edgePanelVisible: state.edgePanelVisible,
-      overviewVisible: state.overviewVisible,
-      primaryWindowNull: state.primaryWindow == null,
-      homeTransitionActive: state.homeTransitionActive,
-      launchTransitionActive: state.launchTransitionActive,
-      gestureIdle: state.gesture == GestureDragPhase.idle,
-    );
-    return switch (surface) {
-      ShellNavigationSurface.none => DenialShellNavigationSurface.none,
-      ShellNavigationSurface.home => DenialShellNavigationSurface.home,
-      ShellNavigationSurface.recents => DenialShellNavigationSurface.recents,
-    };
-  }
+  ) => switch (_shellNavigationSurface(state)) {
+    ShellNavigationSurface.none => DenialShellNavigationSurface.none,
+    ShellNavigationSurface.home => DenialShellNavigationSurface.home,
+    ShellNavigationSurface.recents => DenialShellNavigationSurface.recents,
+  };
 
   void _reportNavigationSurface(DenialShellNavigationSurface surface) {
     ref.read(denialBridgeProvider).reportShellNavigationSurface(surface);

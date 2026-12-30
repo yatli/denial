@@ -310,7 +310,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     final shellState = ref.read(referenceShellProvider);
     if (shellState.lockLayerVisible ||
         shellState.quickSettingsEngaged ||
-        shellState.edgePanelVisible) {
+        shellState.edgePanelEngaged) {
       return;
     }
     final apps = _visibleApps;

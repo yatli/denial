@@ -2244,8 +2244,13 @@ pub(in super::super) fn phone_screen_on(state: &RuntimeState) -> bool {
             })
 }
 
+fn keyboard_key_is_activity_for(raw_keycode: u32, phone_panel_dark: bool) -> bool {
+    !(phone_panel_dark
+        && (VOLUME_KEYS.contains(&raw_keycode) || trigger_touch::trigger(raw_keycode).is_some()))
+}
+
 fn keyboard_key_is_activity(state: &RuntimeState, raw_keycode: u32) -> bool {
-    !(VOLUME_KEYS.contains(&raw_keycode) && phone_panel_dark(state))
+    keyboard_key_is_activity_for(raw_keycode, phone_panel_dark(state))
 }
 
 fn process_keyboard_transition(
@@ -2699,21 +2704,6 @@ fn process_input_event(
             event.button_code(),
             event.state() == ButtonState::Pressed,
         ),
-        InputEvent::TouchDown { event, .. } => state.note_input_touch(
-            event.device().sysname(),
-            i32::from(event.slot()) as u32,
-            true,
-        ),
-        InputEvent::TouchUp { event, .. } => state.note_input_touch(
-            event.device().sysname(),
-            i32::from(event.slot()) as u32,
-            false,
-        ),
-        InputEvent::TouchCancel { event, .. } => state.note_input_touch(
-            event.device().sysname(),
-            i32::from(event.slot()) as u32,
-            false,
-        ),
         _ => {}
     }
     if let InputEvent::DeviceAdded { device } = &mut event {
@@ -2940,6 +2930,28 @@ fn process_input_event(
         )
     {
         return false;
+    }
+    // Only touches that survived suppression hold idle timeouts/restart them.
+    match &event {
+        InputEvent::TouchDown { event, .. } => state.note_input_touch(
+            event.device().sysname(),
+            i32::from(event.slot()) as u32,
+            true,
+            true,
+        ),
+        InputEvent::TouchUp { event, .. } => state.note_input_touch(
+            event.device().sysname(),
+            i32::from(event.slot()) as u32,
+            false,
+            true,
+        ),
+        InputEvent::TouchCancel { event, .. } => state.note_input_touch(
+            event.device().sysname(),
+            i32::from(event.slot()) as u32,
+            false,
+            true,
+        ),
+        _ => {}
     }
 
     // libinput's own event type has an inherent `switch()`; ask Smithay's.
@@ -4394,4 +4406,20 @@ fn process_flutter_keyboard_transition(
     );
     synchronize_active_keyboard_layout(state, &keyboard);
     true
+}
+
+#[cfg(test)]
+mod activity_classifier_tests {
+    use super::*;
+
+    #[test]
+    fn dark_phone_volume_and_shoulder_triggers_are_not_activity() {
+        assert!(!keyboard_key_is_activity_for(114 + 8, true));
+        assert!(!keyboard_key_is_activity_for(115 + 8, true));
+        assert!(!keyboard_key_is_activity_for(0x290 + 8, true));
+        assert!(!keyboard_key_is_activity_for(0x291 + 8, true));
+        assert!(keyboard_key_is_activity_for(0x290 + 8, false));
+        assert!(keyboard_key_is_activity_for(114 + 8, false));
+        assert!(keyboard_key_is_activity_for(30 + 8, true));
+    }
 }

@@ -293,6 +293,10 @@ impl<T: Clone + PartialEq> Published<T> {
     fn publish(&self, snapshot: T) -> bool {
         self.update(snapshot, |old, new| old != new)
     }
+
+    fn publish_if_subscribed(&self, snapshot: T) -> bool {
+        self.has_subscribers() && self.publish(snapshot)
+    }
 }
 
 /// A full pipe already holds a wake; a closed one lost its subscriber.
@@ -601,7 +605,7 @@ impl OutputControlPublisher {
     }
 
     pub(super) fn publish_gamepad_focus(&self, snapshot: GamepadFocusSnapshot) -> bool {
-        self.gamepad_focus.has_subscribers() && self.gamepad_focus.publish(snapshot)
+        self.gamepad_focus.publish_if_subscribed(snapshot)
     }
 }
 

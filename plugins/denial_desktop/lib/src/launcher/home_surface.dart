@@ -220,20 +220,37 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   void _drawerStatusChanged(AnimationStatus _) => _scheduleWidgetSync();
 
-  void _toggleAppDrawerFromShortcut() {
-    if (!mounted || !widget.active || !widget.interactive) return;
-    if (!(grid?.drawer ?? false)) return;
-    // The shortcut dismisses an open folder, page editor, widget picker,
-    // drag or resize first so the drawer action never becomes a silent no-op.
-    if (folders.open.value != null) folders.close();
+  bool _dismissHomeOverlays({bool closeFolder = true}) {
+    var dismissed = false;
+    if (closeFolder && folders.open.value != null) {
+      folders.close();
+      dismissed = true;
+    }
     if (_editing || _pickerOpen) {
       setState(() {
         _editing = false;
         _pickerOpen = false;
       });
+      dismissed = true;
     }
-    if (drag.active) drag.abandon();
-    if (resize.active) resize.exit();
+    if (drag.active) {
+      drag.abandon();
+      dismissed = true;
+    }
+    if (resize.active) {
+      resize.exit();
+      dismissed = true;
+    }
+    if (dismissed) _scheduleWidgetSync();
+    return dismissed;
+  }
+
+  void _toggleAppDrawerFromShortcut() {
+    if (!mounted || !widget.active || !widget.interactive) return;
+    if (!(grid?.drawer ?? false)) return;
+    // The shortcut dismisses an open folder, page editor, widget picker,
+    // drag or resize first so the drawer action never becomes a silent no-op.
+    _dismissHomeOverlays();
     if (_drawer.value > 0) {
       _animateDrawer(0);
     } else {
@@ -271,17 +288,10 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         onFirstPage: (grid?.page ?? 0) == 0,
       );
       if (action == HomeBackAction.dismissOverlay) {
-        if (_editing || _pickerOpen) {
-          setState(() {
-            _editing = false;
-            _pickerOpen = false;
-          });
-        }
-        if (drag.active) drag.abandon();
-        if (resize.active) resize.exit();
-        _scheduleWidgetSync();
+        _dismissHomeOverlays(closeFolder: false);
+        return;
       }
-      if (action != HomeBackAction.stay) _returnToFirstPage();
+      if (action == HomeBackAction.firstPage) _returnToFirstPage();
       return;
     }
     if (_editing || _pickerOpen || drag.active || resize.active) return;
@@ -363,15 +373,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     } else {
       _drawer.value = 0;
     }
-    if (_editing || _pickerOpen) {
-      setState(() {
-        _editing = false;
-        _pickerOpen = false;
-      });
-    }
-    resize.exit();
-    drag.abandon();
-    _scheduleWidgetSync();
+    _dismissHomeOverlays(closeFolder: false);
   }
 
   // HomeGridHost -------------------------------------------------------------

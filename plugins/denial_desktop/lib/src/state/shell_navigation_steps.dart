@@ -13,7 +13,7 @@ ShellNavigationSurface shellNavigationSurfaceFor({
   required bool deskBeside,
   required bool lockLayerVisible,
   required bool quickSettingsEngaged,
-  required bool edgePanelVisible,
+  required bool edgePanelEngaged,
   required bool overviewVisible,
   required bool primaryWindowNull,
   required bool homeTransitionActive,
@@ -24,46 +24,28 @@ ShellNavigationSurface shellNavigationSurfaceFor({
       deskBeside ||
       lockLayerVisible ||
       quickSettingsEngaged ||
-      edgePanelVisible) {
+      edgePanelEngaged) {
+    return ShellNavigationSurface.none;
+  }
+  // A launch transition or an active gesture owns input before overview/home.
+  if (!gestureIdle || launchTransitionActive) {
     return ShellNavigationSurface.none;
   }
   if (overviewVisible) return ShellNavigationSurface.recents;
-  final home = primaryWindowNull || homeTransitionActive;
-  if (home && !launchTransitionActive && gestureIdle) {
+  if (primaryWindowNull || homeTransitionActive) {
     return ShellNavigationSurface.home;
   }
   return ShellNavigationSurface.none;
 }
 
 /// Applications/AppDrawer on settled mobile Home toggles the app drawer; from
-/// an app, Recents, shade, lock, OSK/edge panel, launch transition or gesture
-/// it still goes Home.
+/// any other navigation surface/state it still goes Home.
 HomeApplicationsAction homeApplicationsAction({
-  required bool primaryWindowNull,
+  required ShellNavigationSurface surface,
   required bool homeTransitionActive,
-  required bool overviewVisible,
-  required bool quickSettingsEngaged,
-  required bool lockLayerVisible,
-  required bool launchTransitionActive,
-  required bool gestureIdle,
-  required bool edgePanelVisible,
-}) {
-  final surface = shellNavigationSurfaceFor(
-    mobilePresentation: true,
-    deskBeside: false,
-    lockLayerVisible: lockLayerVisible,
-    quickSettingsEngaged: quickSettingsEngaged,
-    edgePanelVisible: edgePanelVisible,
-    overviewVisible: overviewVisible,
-    primaryWindowNull: primaryWindowNull,
-    homeTransitionActive: homeTransitionActive,
-    launchTransitionActive: launchTransitionActive,
-    gestureIdle: gestureIdle,
-  );
-  return surface == ShellNavigationSurface.home && !homeTransitionActive
-      ? HomeApplicationsAction.toggleDrawer
-      : HomeApplicationsAction.goHome;
-}
+}) => surface == ShellNavigationSurface.home && !homeTransitionActive
+    ? HomeApplicationsAction.toggleDrawer
+    : HomeApplicationsAction.goHome;
 
 /// What a gamepad Back on mobile Home should do first.
 enum HomeBackAction { dismissOverlay, firstPage, stay }

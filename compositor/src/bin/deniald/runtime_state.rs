@@ -812,8 +812,14 @@ impl RuntimeState {
     }
 
     /// Tracks a libinput touch slot down/up/cancel/reset.
-    pub(super) fn note_input_touch(&mut self, device: &str, slot: u32, down: bool) {
-        self.note_input_hold(InputHold::Touch, device, slot, down, true);
+    pub(super) fn note_input_touch(
+        &mut self,
+        device: &str,
+        slot: u32,
+        down: bool,
+        activity: bool,
+    ) {
+        self.note_input_hold(InputHold::Touch, device, slot, down, activity);
     }
 
     /// Clears held inputs after a device removal or input reset; releasing
@@ -1153,7 +1159,7 @@ mod tests {
         state.note_input_key("uinput-keyboard", 65, false, true);
         assert!(state.idle_policy.next_deadline().is_none());
         assert_eq!(state.held_input_holds.len(), 1);
-        state.note_input_touch("touch", 3, true);
+        state.note_input_touch("touch", 3, true, true);
         assert_eq!(state.held_input_holds.len(), 2);
         state.clear_held_input(true, true, false);
         assert_eq!(state.held_input_holds.len(), 1);
@@ -1236,5 +1242,26 @@ mod tests {
             actions,
             [wire::ShellAction::ControlCenter, wire::ShellAction::AppDrawer]
         );
+    }
+
+
+    #[test]
+    fn inactive_shoulder_and_touch_holds_do_not_reset_idle_timers() {
+        let now = Instant::now();
+        let old = now - Duration::from_secs(120);
+        let mut state = RuntimeState::default();
+        state.idle_policy.configure(test_idle_configuration(), old);
+
+        // Dark-phone shoulder trigger: press/release is not activity.
+        state.note_input_key("trigger", 0x290 + 8, true, false);
+        assert!(state.idle_policy.next_deadline().is_none());
+        state.note_input_key("trigger", 0x290 + 8, false, false);
+        assert!(state.idle_policy.next_deadline().unwrap() <= now);
+
+        // Suppressed touch slot: tracked inactive; release must not restart.
+        state.note_input_touch("touch", 2, true, false);
+        assert!(state.idle_policy.next_deadline().is_none());
+        state.note_input_touch("touch", 2, false, false);
+        assert!(state.idle_policy.next_deadline().unwrap() <= now);
     }
 }

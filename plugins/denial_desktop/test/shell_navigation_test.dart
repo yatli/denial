@@ -4,6 +4,28 @@ import 'package:test/test.dart';
 
 void main() {
   group('Short Mode (Applications) on mobile', () {
+    ShellNavigationSurface surface({
+      bool primaryWindowNull = true,
+      bool homeTransitionActive = false,
+      bool overviewVisible = false,
+      bool quickSettingsEngaged = false,
+      bool lockLayerVisible = false,
+      bool launchTransitionActive = false,
+      bool gestureIdle = true,
+      bool edgePanelEngaged = false,
+    }) => shellNavigationSurfaceFor(
+      mobilePresentation: true,
+      deskBeside: false,
+      lockLayerVisible: lockLayerVisible,
+      quickSettingsEngaged: quickSettingsEngaged,
+      edgePanelEngaged: edgePanelEngaged,
+      overviewVisible: overviewVisible,
+      primaryWindowNull: primaryWindowNull,
+      homeTransitionActive: homeTransitionActive,
+      launchTransitionActive: launchTransitionActive,
+      gestureIdle: gestureIdle,
+    );
+
     HomeApplicationsAction action({
       bool primaryWindowNull = true,
       bool homeTransitionActive = false,
@@ -12,16 +34,19 @@ void main() {
       bool lockLayerVisible = false,
       bool launchTransitionActive = false,
       bool gestureIdle = true,
-      bool edgePanelVisible = false,
+      bool edgePanelEngaged = false,
     }) => homeApplicationsAction(
-      primaryWindowNull: primaryWindowNull,
+      surface: surface(
+        primaryWindowNull: primaryWindowNull,
+        homeTransitionActive: homeTransitionActive,
+        overviewVisible: overviewVisible,
+        quickSettingsEngaged: quickSettingsEngaged,
+        lockLayerVisible: lockLayerVisible,
+        launchTransitionActive: launchTransitionActive,
+        gestureIdle: gestureIdle,
+        edgePanelEngaged: edgePanelEngaged,
+      ),
       homeTransitionActive: homeTransitionActive,
-      overviewVisible: overviewVisible,
-      quickSettingsEngaged: quickSettingsEngaged,
-      lockLayerVisible: lockLayerVisible,
-      launchTransitionActive: launchTransitionActive,
-      gestureIdle: gestureIdle,
-      edgePanelVisible: edgePanelVisible,
     );
 
     test('toggles the app drawer on settled Home', () {
@@ -47,7 +72,7 @@ void main() {
           HomeApplicationsAction.goHome,
         );
         expect(action(gestureIdle: false), HomeApplicationsAction.goHome);
-        expect(action(edgePanelVisible: true), HomeApplicationsAction.goHome);
+        expect(action(edgePanelEngaged: true), HomeApplicationsAction.goHome);
       },
     );
   });
@@ -59,6 +84,7 @@ void main() {
       bool lockLayerVisible = false,
       bool quickSettingsEngaged = false,
       bool edgePanelVisible = false,
+      bool edgePanelDragged = false,
       bool overviewVisible = false,
       bool primaryWindowNull = true,
       bool homeTransitionActive = false,
@@ -69,7 +95,7 @@ void main() {
       deskBeside: deskBeside,
       lockLayerVisible: lockLayerVisible,
       quickSettingsEngaged: quickSettingsEngaged,
-      edgePanelVisible: edgePanelVisible,
+      edgePanelEngaged: edgePanelVisible || edgePanelDragged,
       overviewVisible: overviewVisible,
       primaryWindowNull: primaryWindowNull,
       homeTransitionActive: homeTransitionActive,
@@ -85,11 +111,15 @@ void main() {
         surface(overviewVisible: true, edgePanelVisible: true),
         ShellNavigationSurface.none,
       );
-      expect(surface(edgePanelVisible: true), ShellNavigationSurface.none);
+      expect(surface(edgePanelDragged: true), ShellNavigationSurface.none);
       expect(surface(quickSettingsEngaged: true), ShellNavigationSurface.none);
       expect(surface(lockLayerVisible: true), ShellNavigationSurface.none);
       expect(
         surface(launchTransitionActive: true),
+        ShellNavigationSurface.none,
+      );
+      expect(
+        surface(launchTransitionActive: true, overviewVisible: true),
         ShellNavigationSurface.none,
       );
       expect(surface(gestureIdle: false), ShellNavigationSurface.none);
