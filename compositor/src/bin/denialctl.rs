@@ -345,7 +345,7 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
                 Ok(Command::KeyboardInput(name.to_owned()))
             }
             other => Err(CliError::usage(format!(
-                "unknown keyboard input {other:?}"
+                "unknown keyboard input {other:?}; expected up, down, left, right, select, backspace, space, shift, enter, dismiss, candidate_prev or candidate_next"
             ))),
         },
         ["navigation"] | ["navigation", "state"] | ["navigation", "status"] => {
@@ -356,7 +356,7 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
                 Ok(Command::NavigationInput(name.to_owned()))
             }
             other => Err(CliError::usage(format!(
-                "unknown navigation input {other:?}"
+                "unknown navigation input {other:?}; expected up, down, left, right, select, back or kill"
             ))),
         },
         _ => Err(CliError::usage(format!(

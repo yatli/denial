@@ -333,8 +333,9 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     }
   }
   void _revealTile(int index) {
-    final metrics = _metrics, position = _scroll.position;
+    final metrics = _metrics;
     if (metrics == null || !_scroll.hasClients) return;
+    final position = _scroll.position;
     final tile = metrics.tileAt(index), viewport = position.viewportDimension;
     if (tile.top < position.pixels) {
       _scroll.jumpTo(tile.top.clamp(position.minScrollExtent, position.maxScrollExtent));

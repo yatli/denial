@@ -435,6 +435,7 @@ mod tests {
             (r#"{"type":"app_drawer"}"#, None, Some(ShellAction::AppDrawer)),
             (r#"{"type":"app_drawer"}"#, Some("home"), Some(ShellAction::AppDrawer)),
             (r#"{"type":"control_center"}"#, None, Some(ShellAction::ControlCenter)),
+            (r#"{"type":"control_center"}"#, Some("home"), Some(ShellAction::ControlCenter)),
             (r#"{"type":"control_center"}"#, Some("recents"), Some(ShellAction::ControlCenter)),
         ] {
             assert_eq!(action(event, surface), expected, "{event}");
@@ -467,6 +468,7 @@ mod tests {
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut declare = String::new();
             reader.read_line(&mut declare).unwrap();
+            assert_eq!(declare.trim_end(), DECLARE_LINE);
             stream.write_all(b"{\"v\":1,\"type\":\"declared\",\"ok\":true,\"id\":1}\n").unwrap();
             stream.write_all(b"{\"v\":1,\"type\":\"event\",\"event\":{\"type\":\"focus\",\"input\":\"accept\"},\"surface\":\"recents\"}\n").unwrap();
             stream.flush().unwrap();

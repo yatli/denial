@@ -3665,6 +3665,9 @@ mod gamepad_focus_tests {
     fn focus_snapshot_and_event_serialize_the_protocol_shape() {
         let value = serde_json::to_value(snapshot()).unwrap();
         assert_eq!(value, serde_json::json!({"locked": false, "shell_surface": "none", "client": {"pid": 1234, "window_id": "2", "app_id": "org.game"}}));
+        let mut no_app = snapshot();
+        no_app.client.as_mut().unwrap().app_id = None;
+        assert_eq!(serde_json::to_value(&no_app).unwrap(), serde_json::json!({"locked": false, "shell_surface": "none", "client": {"pid": 1234, "window_id": "2", "app_id": null}}));
         let mut changed = snapshot();
         changed.shell_surface = GamepadShellSurface::Osk;
         changed.client = None;
@@ -3683,9 +3686,7 @@ mod gamepad_focus_tests {
         });
         let response = gamepad_focus_get(7, &events);
         main_loop.join().unwrap();
-        assert_eq!(response["id"], 7);
-        assert_eq!(response["ok"], true);
-        assert_eq!(response["result"], serde_json::to_value(snapshot()).unwrap());
+        assert_eq!(response, serde_json::json!({"version": PROTOCOL_VERSION, "id": 7, "ok": true, "result": serde_json::to_value(snapshot()).unwrap()}));
     }
 
     #[test]

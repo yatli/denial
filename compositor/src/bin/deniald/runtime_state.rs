@@ -1006,6 +1006,7 @@ mod tests {
         let mut nav = RuntimeState::default();
         nav.run_shell_control(ShellControlCommand::NavigationInput(wire::NavigationInput::Select));
         assert!(nav.last_user_activity.is_some());
+        assert!(matches!(nav.pending_shell_actions.back().map(|p| p.action), Some(wire::ShellAction::NavigationInput(wire::NavigationInput::Select))));
         assert_eq!(nav.navigation_surface, wire::ShellNavigationSurface::None);
         for other in [ShellControlCommand::OpenWallpaper, ShellControlCommand::EditLockScreen] {
             let mut state = RuntimeState::default();
@@ -1073,6 +1074,11 @@ mod tests {
             }
             assert!(state.idle_policy.next_deadline().unwrap() <= now);
         }
+        state.note_input_touch("touch", 3, true, false);
+        assert!(state.idle_policy.next_deadline().is_none());
+        state.note_input_touch("touch", 3, false, false);
+        assert!(state.held_input_holds.is_empty());
+        assert!(state.idle_policy.next_deadline().unwrap() <= now);
     }
 
     #[test]

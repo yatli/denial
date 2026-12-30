@@ -3375,6 +3375,7 @@ fn candidates_decode_within_bounds_and_reject_other_commands() {
     }
     assert!(bridge.pending_keyboard_commands.is_empty());
     assert!(bridge.handle(&keyboard_command_envelope(fb::KeyboardCommandKind::NextLayout, 1, -1)).is_err());
+    assert!(bridge.handle(&keyboard_command_envelope(fb::KeyboardCommandKind::NextLayout, 0, 2)).is_err());
 }
 
 #[test]
