@@ -191,6 +191,8 @@ pub(super) enum GamepadShellSurface {
 pub(super) struct GamepadFocusClient {
     pub(super) pid: i32,
     pub(super) window_id: String,
+    /// The window's app_id / desktop id when available.
+    pub(super) app_id: Option<String>,
 }
 
 /// What `gamepad.focus.get` and `gamepad.focus.subscribe` report.
@@ -3754,6 +3756,7 @@ mod gamepad_focus_tests {
             client: Some(GamepadFocusClient {
                 pid: 1234,
                 window_id: "2".to_owned(),
+                app_id: Some("org.game".to_owned()),
             }),
         }
     }
@@ -3765,7 +3768,17 @@ mod gamepad_focus_tests {
             serde_json::json!({
                 "locked": false,
                 "shell_surface": "none",
-                "client": {"pid": 1234, "window_id": "2"},
+                "client": {"pid": 1234, "window_id": "2", "app_id": "org.game"},
+            })
+        );
+        let mut no_app_id = snapshot();
+        no_app_id.client.as_mut().unwrap().app_id = None;
+        assert_eq!(
+            serde_json::to_value(no_app_id).unwrap(),
+            serde_json::json!({
+                "locked": false,
+                "shell_surface": "none",
+                "client": {"pid": 1234, "window_id": "2", "app_id": null},
             })
         );
         let mut osk = snapshot();
@@ -3787,7 +3800,11 @@ mod gamepad_focus_tests {
                 "focus": {
                     "locked": false,
                     "shell_surface": "none",
-                    "client": {"pid": 1234, "window_id": "2"},
+                    "client": {
+                        "pid": 1234,
+                        "window_id": "2",
+                        "app_id": "org.game",
+                    },
                 },
             })
         );
@@ -3813,7 +3830,11 @@ mod gamepad_focus_tests {
                 "result": {
                     "locked": false,
                     "shell_surface": "none",
-                    "client": {"pid": 1234, "window_id": "2"},
+                    "client": {
+                        "pid": 1234,
+                        "window_id": "2",
+                        "app_id": "org.game",
+                    },
                 },
             })
         );

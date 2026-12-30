@@ -409,7 +409,7 @@ Two read-only methods expose that focus:
 
 | Method | Parameters | Result |
 | --- | --- | --- |
-| `gamepad.focus.get` | none | `{"locked":bool,"shell_surface":"none"\|"osk"\|"home"\|"recents","client":{"pid":int,"window_id":"<id>"}\|null}` |
+| `gamepad.focus.get` | none | `{"locked":bool,"shell_surface":"none"\|"osk"\|"home"\|"recents","client":{"pid":int,"window_id":"<id>","app_id":"<desktop id>"\|null}\|null}` |
 | `gamepad.focus.subscribe` | none | streaming; first line is the normal `ok` response with the current snapshot in `result`, then one line per change |
 
 Each subscribe change line is
@@ -422,9 +422,11 @@ compositor stops. Existing one-shot control requests are unchanged.
 - `shell_surface` has priority OSK (`shell_keyboard_state.visible` → `osk`) over
   Home/Recents (`navigation_surface` → `home`/`recents`), else `none`. `home`
   includes the app drawer.
-- `client` is the focused Wayland client window (`pid` and compositor surface id
-  as a string) only while `shell_surface` is `none`; it is `null` when no
-  client window is focused.
+- `client` is the focused Wayland client window (`pid`, compositor surface id
+  as a string, and `app_id` — the window's app_id / desktop id, or `null` when
+  unavailable) only while `shell_surface` is `none`; it is `null` when no
+  client window is focused. `app_id` is stable for per-app manual override
+  lookup; it does not affect gamepad-aware routing.
 
 ## Audio and brightness
 
