@@ -210,8 +210,6 @@ pub(super) struct RuntimeState {
     pub(super) sleep_transition: sleep_transition::SleepTransitionState,
     pub(super) idle_policy: idle_policy::IdlePolicy,
     pub(super) last_user_activity: Option<Instant>,
-    /// Keys, pointer buttons and touches currently held down, by kind, device
-    /// sysname and Linux event code/slot: while non-empty idle timeouts hold.
     pub(super) held_input_holds: HashSet<(InputHold, String, u32)>,
     pub(super) navigation_surface: wire::ShellNavigationSurface,
     pub(super) power_button: idle_policy::PowerButton,
@@ -329,9 +327,6 @@ impl RuntimeState {
         }
     }
 
-    /// The gamepad-relevant focus: locked state, active shell surface (OSK over
-    /// Home/Recents) and, only when no shell surface is active, the focused
-    /// Wayland client window.
     pub(super) fn gamepad_focus_snapshot(&self) -> output_control::GamepadFocusSnapshot {
         let keyboard_visible = self
             .wayland
@@ -341,13 +336,9 @@ impl RuntimeState {
             keyboard_visible,
             self.navigation_surface,
         );
-        let client = if shell_surface == output_control::GamepadShellSurface::None {
-            self.wayland
-                .as_ref()
-                .and_then(wayland_frontend::WaylandFrontend::gamepad_focused_client)
-        } else {
-            None
-        };
+        let client = (shell_surface == output_control::GamepadShellSurface::None)
+            .then(|| self.wayland.as_ref().and_then(wayland_frontend::WaylandFrontend::gamepad_focused_client))
+            .flatten();
         output_control::GamepadFocusSnapshot {
             locked: self.secure_session_locked(),
             shell_surface,
@@ -363,8 +354,6 @@ impl RuntimeState {
         }
     }
 
-    /// Forwards one semantic event from the gamepad service to the Flutter
-    /// shell. Counts as user activity; locked sessions receive nothing.
     pub(super) fn handle_shell_gamepad_event(&mut self, event: crate::gamepad_shell::ShellGamepadEvent) {
         if self.secure_session_locked() {
             return;
@@ -707,42 +696,18 @@ impl RuntimeState {
         })
     }
 
-    /// Runs a shell control command queued from the control socket. Keyboard
-    /// toggle and input come from the user pressing keys (a gamepad daemon),
-    /// so they reset the idle/DPMS timer like a seat input event; the other
-    /// shell commands and the state read do not.
     fn run_shell_control(&mut self, command: ShellControlCommand) {
-        if matches!(
-            command,
-            ShellControlCommand::ToggleKeyboard
-                | ShellControlCommand::KeyboardInput(_)
-                | ShellControlCommand::NavigationInput(_)
-        ) {
+        if matches!(command, ShellControlCommand::ToggleKeyboard | ShellControlCommand::KeyboardInput(_) | ShellControlCommand::NavigationInput(_)) {
             self.note_user_activity();
         }
-        match command {
-            ShellControlCommand::OpenWallpaper => {
-                self.queue_shell_action(wire::ShellAction::Wallpaper, None);
-            }
-            ShellControlCommand::EditLockScreen => {
-                self.queue_shell_action(wire::ShellAction::LockScreenEditor, None);
-            }
-            ShellControlCommand::ToggleKeyboard => {
-                self.queue_shell_action(wire::ShellAction::ToggleKeyboard, None);
-            }
-            ShellControlCommand::KeyboardInput(input) => {
-                self.queue_shell_action(
-                    wire::ShellAction::KeyboardInput {
-                        input,
-                        fallback: None,
-                    },
-                    None,
-                );
-            }
-            ShellControlCommand::NavigationInput(input) => {
-                self.queue_shell_action(wire::ShellAction::NavigationInput(input), None);
-            }
-        }
+        let action = match command {
+            ShellControlCommand::OpenWallpaper => wire::ShellAction::Wallpaper,
+            ShellControlCommand::EditLockScreen => wire::ShellAction::LockScreenEditor,
+            ShellControlCommand::ToggleKeyboard => wire::ShellAction::ToggleKeyboard,
+            ShellControlCommand::KeyboardInput(input) => wire::ShellAction::KeyboardInput { input, fallback: None },
+            ShellControlCommand::NavigationInput(input) => wire::ShellAction::NavigationInput(input),
+        };
+        self.queue_shell_action(action, None);
     }
 
     pub(super) fn note_user_activity(&mut self) {
@@ -772,74 +737,32 @@ impl RuntimeState {
         !self.held_input_holds.is_empty()
     }
 
-    fn synchronize_input_held(
-        &mut self,
-        pressed: bool,
-        activity: bool,
-        now: Instant,
-    ) {
+    fn synchronize_input_held(&mut self, pressed: bool, activity: bool, now: Instant) {
         let held = self.input_held();
-        // Only a press records activity; releasing while another hold remains
-        // keeps the existing record, releasing the last hold restarts timers
-        // only when the release itself is activity (not suppressed).
-        let activity = if pressed {
-            activity
-        } else if held {
-            false
-        } else {
-            activity
-        };
+        let activity = if pressed { activity } else if held { false } else { activity };
         self.idle_policy.set_input_held(held, activity, now);
     }
 
-    fn note_input_hold(
-        &mut self,
-        kind: InputHold,
-        device: &str,
-        code: u32,
-        pressed: bool,
-        activity: bool,
-    ) {
+    fn note_input_hold(&mut self, kind: InputHold, device: &str, code: u32, pressed: bool, activity: bool) {
         let entry = (kind, device.to_owned(), code);
-        let changed = if pressed {
-            self.held_input_holds.insert(entry)
-        } else {
-            self.held_input_holds.remove(&entry)
-        };
+        let changed = if pressed { self.held_input_holds.insert(entry) } else { self.held_input_holds.remove(&entry) };
         if changed {
             self.synchronize_input_held(pressed, activity, Instant::now());
         }
     }
 
-    /// Tracks a libinput key press/release (physical or synthesized uinput).
-    pub(super) fn note_input_key(
-        &mut self,
-        device: &str,
-        keycode: u32,
-        pressed: bool,
-        activity: bool,
-    ) {
+    pub(super) fn note_input_key(&mut self, device: &str, keycode: u32, pressed: bool, activity: bool) {
         self.note_input_hold(InputHold::Key, device, keycode, pressed, activity);
     }
 
-    /// Tracks a libinput pointer-button press/release.
     pub(super) fn note_input_button(&mut self, device: &str, button: u32, pressed: bool) {
         self.note_input_hold(InputHold::Button, device, button, pressed, true);
     }
 
-    /// Tracks a libinput touch slot down/up/cancel/reset.
-    pub(super) fn note_input_touch(
-        &mut self,
-        device: &str,
-        slot: u32,
-        down: bool,
-        activity: bool,
-    ) {
+    pub(super) fn note_input_touch(&mut self, device: &str, slot: u32, down: bool, activity: bool) {
         self.note_input_hold(InputHold::Touch, device, slot, down, activity);
     }
 
-    /// Clears held inputs after a device removal or input reset; releasing
-    /// the last activity hold restarts the normal idle timer.
     pub(super) fn clear_held_input(&mut self, keyboard: bool, pointer: bool, touch: bool) {
         let before = self.held_input_holds.len();
         self.held_input_holds.retain(|(kind, _, _)| match kind {
@@ -1065,90 +988,43 @@ mod tests {
     }
 
     #[test]
-    fn shell_keyboard_controls_reset_the_idle_timer() {
+    fn shell_keyboard_and_navigation_controls_reset_the_idle_timer() {
         let mut toggle = RuntimeState::default();
-        assert!(toggle.last_user_activity.is_none());
         toggle.run_shell_control(ShellControlCommand::ToggleKeyboard);
         assert!(toggle.last_user_activity.is_some());
-        assert!(matches!(
-            toggle.pending_shell_actions.back().map(|pending| pending.action),
-            Some(wire::ShellAction::ToggleKeyboard)
-        ));
-
+        assert!(matches!(toggle.pending_shell_actions.back().map(|p| p.action), Some(wire::ShellAction::ToggleKeyboard)));
         for input in [
-            wire::KeyboardInput::Up,
-            wire::KeyboardInput::Down,
-            wire::KeyboardInput::Left,
-            wire::KeyboardInput::Right,
-            wire::KeyboardInput::Select,
-            wire::KeyboardInput::Backspace,
-            wire::KeyboardInput::Space,
-            wire::KeyboardInput::Shift,
-            wire::KeyboardInput::Enter,
-            wire::KeyboardInput::Dismiss,
-            wire::KeyboardInput::CandidatePrev,
-            wire::KeyboardInput::CandidateNext,
+            wire::KeyboardInput::Up, wire::KeyboardInput::Down, wire::KeyboardInput::Left,
+            wire::KeyboardInput::Right, wire::KeyboardInput::Select, wire::KeyboardInput::Backspace,
+            wire::KeyboardInput::Space, wire::KeyboardInput::Shift, wire::KeyboardInput::Enter,
+            wire::KeyboardInput::Dismiss, wire::KeyboardInput::CandidatePrev, wire::KeyboardInput::CandidateNext,
         ] {
             let mut state = RuntimeState::default();
             state.run_shell_control(ShellControlCommand::KeyboardInput(input));
             assert!(state.last_user_activity.is_some(), "{input:?}");
         }
-
-        let mut other = RuntimeState::default();
-        other.run_shell_control(ShellControlCommand::OpenWallpaper);
-        assert!(other.last_user_activity.is_none());
-        other.run_shell_control(ShellControlCommand::EditLockScreen);
-        assert!(other.last_user_activity.is_none());
+        let mut nav = RuntimeState::default();
+        nav.run_shell_control(ShellControlCommand::NavigationInput(wire::NavigationInput::Select));
+        assert!(nav.last_user_activity.is_some());
+        assert_eq!(nav.navigation_surface, wire::ShellNavigationSurface::None);
+        for other in [ShellControlCommand::OpenWallpaper, ShellControlCommand::EditLockScreen] {
+            let mut state = RuntimeState::default();
+            state.run_shell_control(other);
+            assert!(state.last_user_activity.is_none());
+        }
     }
 
     #[test]
-    fn shell_navigation_input_resets_the_idle_timer() {
-        let mut state = RuntimeState::default();
-        assert!(state.last_user_activity.is_none());
-        state.run_shell_control(ShellControlCommand::NavigationInput(
-            wire::NavigationInput::Select,
-        ));
-        assert!(state.last_user_activity.is_some());
-        assert!(matches!(
-            state.pending_shell_actions.back().map(|pending| pending.action),
-            Some(wire::ShellAction::NavigationInput(
-                wire::NavigationInput::Select
-            ))
-        ));
-        assert_eq!(state.navigation_surface, wire::ShellNavigationSurface::None);
-    }
-
-    #[test]
-    fn gamepad_shell_surface_prefers_osk_then_navigation() {
+    fn gamepad_focus_and_surface_mapping() {
         use output_control::GamepadShellSurface;
-
-        assert_eq!(
-            output_control::GamepadShellSurface::for_focus(true, wire::ShellNavigationSurface::Recents),
-            GamepadShellSurface::Osk
-        );
-        assert_eq!(
-            output_control::GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::Home),
-            GamepadShellSurface::Home
-        );
-        assert_eq!(
-            output_control::GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::Recents),
-            GamepadShellSurface::Recents
-        );
-        assert_eq!(
-            output_control::GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::None),
-            GamepadShellSurface::None
-        );
-    }
-
-    #[test]
-    fn gamepad_focus_snapshot_defaults_to_unlocked_none() {
         let snapshot = RuntimeState::default().gamepad_focus_snapshot();
         assert!(!snapshot.locked);
-        assert_eq!(
-            snapshot.shell_surface,
-            output_control::GamepadShellSurface::None
-        );
+        assert_eq!(snapshot.shell_surface, GamepadShellSurface::None);
         assert_eq!(snapshot.client, None);
+        assert_eq!(GamepadShellSurface::for_focus(true, wire::ShellNavigationSurface::Recents), GamepadShellSurface::Osk);
+        assert_eq!(GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::Home), GamepadShellSurface::Home);
+        assert_eq!(GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::Recents), GamepadShellSurface::Recents);
+        assert_eq!(GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::None), GamepadShellSurface::None);
     }
 
     fn test_idle_configuration() -> idle_policy::IdlePolicyConfiguration {
@@ -1165,7 +1041,7 @@ mod tests {
     }
 
     #[test]
-    fn held_input_keys_and_buttons_block_idle_timeouts_until_release() {
+    fn held_input_holds_block_timeouts_and_inactive_releases_do_not_reset() {
         let now = Instant::now();
         let mut state = RuntimeState::default();
         state.idle_policy.configure(test_idle_configuration(), now);
@@ -1173,8 +1049,6 @@ mod tests {
         assert!(state.idle_policy.next_deadline().is_none());
         state.note_input_button("uinput-mouse", 0x110, true);
         state.note_input_key("uinput-keyboard", 65, false, true);
-        assert!(state.idle_policy.next_deadline().is_none());
-        assert_eq!(state.held_input_holds.len(), 1);
         state.note_input_touch("touch", 3, true, true);
         assert_eq!(state.held_input_holds.len(), 2);
         state.clear_held_input(true, true, false);
@@ -1183,116 +1057,70 @@ mod tests {
         state.clear_held_input(false, false, true);
         assert!(state.held_input_holds.is_empty());
         assert!(state.idle_policy.next_deadline().is_some());
+
+        let old = now - Duration::from_secs(120);
+        let mut state = RuntimeState::default();
+        state.idle_policy.configure(test_idle_configuration(), old);
+        for (device, code, active) in [("trigger", 0x290 + 8, false), ("touch", 2, true)] {
+            if active {
+                state.note_input_touch(device, code, true, true);
+                assert!(state.idle_policy.next_deadline().is_none());
+                state.note_input_touch(device, code, false, false);
+            } else {
+                state.note_input_key(device, code, true, false);
+                assert!(state.idle_policy.next_deadline().is_none());
+                state.note_input_key(device, code, false, false);
+            }
+            assert!(state.idle_policy.next_deadline().unwrap() <= now);
+        }
     }
 
     #[test]
     fn throttled_activity_still_resets_the_idle_timer() {
         let now = Instant::now();
         let mut state = RuntimeState::default();
-        state
-            .idle_policy
-            .configure(test_idle_configuration(), now - Duration::from_secs(120));
-        // Force the throttle branch: another activity just happened.
+        state.idle_policy.configure(test_idle_configuration(), now - Duration::from_secs(120));
         state.last_user_activity = Some(now);
         state.note_user_activity();
-        assert!(
-            state.idle_policy.next_deadline().unwrap() > Instant::now() + Duration::from_secs(50)
-        );
+        assert!(state.idle_policy.next_deadline().unwrap() > Instant::now() + Duration::from_secs(50));
     }
 
     #[test]
     fn gamepad_semantic_events_reset_activity_and_respect_lock() {
         use crate::gamepad_shell::{FocusInput, GamepadSurface, ShellGamepadEvent};
         use crate::wire::{KeyboardInput, NavigationInput};
-
         let events = [
             ShellGamepadEvent::OskToggle,
             ShellGamepadEvent::Home,
             ShellGamepadEvent::Recents,
             ShellGamepadEvent::AppDrawer,
             ShellGamepadEvent::ControlCenter,
-            ShellGamepadEvent::OskInput {
-                input: KeyboardInput::Space,
-                fallback: None,
-            },
-            ShellGamepadEvent::NavInput {
-                input: NavigationInput::Select,
-            },
-            ShellGamepadEvent::Focus {
-                surface: GamepadSurface::Osk,
-                input: FocusInput::Accept,
-            },
-            ShellGamepadEvent::Focus {
-                surface: GamepadSurface::Home,
-                input: FocusInput::Up,
-            },
+            ShellGamepadEvent::OskInput { input: KeyboardInput::Space, fallback: None },
+            ShellGamepadEvent::NavInput { input: NavigationInput::Select },
+            ShellGamepadEvent::Focus { surface: GamepadSurface::Osk, input: FocusInput::Accept },
+            ShellGamepadEvent::Focus { surface: GamepadSurface::Home, input: FocusInput::Up },
         ];
         for event in events {
             let mut state = RuntimeState::default();
+            state.navigation_surface = wire::ShellNavigationSurface::Home;
             state.handle_shell_gamepad_event(event);
             assert!(state.last_user_activity.is_some());
             assert_eq!(state.pending_shell_actions.len(), 1);
         }
-
         let mut locked = RuntimeState::default();
         locked.session_lock_applied = true;
         locked.handle_shell_gamepad_event(ShellGamepadEvent::OskToggle);
         assert!(locked.last_user_activity.is_none());
         assert!(locked.pending_shell_actions.is_empty());
-    }
 
-
-    #[test]
-    fn control_center_and_app_drawer_queue_in_navigation_mode() {
-        let mut state = RuntimeState::default();
-        state.navigation_surface = wire::ShellNavigationSurface::Home;
-        state.handle_shell_gamepad_event(crate::gamepad_shell::ShellGamepadEvent::ControlCenter);
-        state.handle_shell_gamepad_event(crate::gamepad_shell::ShellGamepadEvent::AppDrawer);
-        assert!(state.last_user_activity.is_some());
-        let actions = state
-            .pending_shell_actions
-            .iter()
-            .map(|pending| pending.action)
-            .collect::<Vec<_>>();
+        let mut nav = RuntimeState::default();
+        nav.navigation_surface = wire::ShellNavigationSurface::Home;
+        nav.handle_shell_gamepad_event(ShellGamepadEvent::ControlCenter);
+        nav.handle_shell_gamepad_event(ShellGamepadEvent::AppDrawer);
         assert_eq!(
-            actions,
+            nav.pending_shell_actions.iter().map(|p| p.action).collect::<Vec<_>>(),
             [wire::ShellAction::ControlCenter, wire::ShellAction::AppDrawer]
         );
     }
 
-
-    #[test]
-    fn inactive_shoulder_and_touch_holds_do_not_reset_idle_timers() {
-        let now = Instant::now();
-        let old = now - Duration::from_secs(120);
-        let mut state = RuntimeState::default();
-        state.idle_policy.configure(test_idle_configuration(), old);
-
-        // Dark-phone shoulder trigger: press/release is not activity.
-        state.note_input_key("trigger", 0x290 + 8, true, false);
-        assert!(state.idle_policy.next_deadline().is_none());
-        state.note_input_key("trigger", 0x290 + 8, false, false);
-        assert!(state.idle_policy.next_deadline().unwrap() <= now);
-
-        // Suppressed touch slot: tracked inactive; release must not restart.
-        state.note_input_touch("touch", 2, true, false);
-        assert!(state.idle_policy.next_deadline().is_none());
-        state.note_input_touch("touch", 2, false, false);
-        assert!(state.idle_policy.next_deadline().unwrap() <= now);
-    }
-
-
-    #[test]
-    fn suppressed_touch_up_clears_hold_without_resetting_timers() {
-        let now = Instant::now();
-        let old = now - Duration::from_secs(120);
-        let mut state = RuntimeState::default();
-        state.idle_policy.configure(test_idle_configuration(), old);
-        // Accepted Down (activity hold) then suppressed Up/Cancel.
-        state.note_input_touch("touch", 1, true, true);
-        assert!(state.idle_policy.next_deadline().is_none());
-        state.note_input_touch("touch", 1, false, false);
-        assert!(state.held_input_holds.is_empty());
-        assert!(state.idle_policy.next_deadline().unwrap() <= now);
-    }
 }

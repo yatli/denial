@@ -26,50 +26,12 @@ enum DenialShellAction {
   /// Settings asked for the tablet lock screen editor.
   lockScreenEditor,
 
-  /// A keyboard shortcut or control client asked to toggle the software
-  /// keyboard.
-  toggleKeyboard,
-
-  /// One gamepad or keyboard-driven input for the visible software keyboard;
-  /// [DenialShellActionEvent.keyboardInput] names which.
-  keyboardInput,
-
-  /// One gamepad or keyboard-driven input for mobile Home/app drawer or
-  /// Recents; [DenialShellActionEvent.navigationInput] names which.
-  navigationInput,
-
-  /// Summon or toggle the mobile app drawer.
-  appDrawer,
-
-  /// Summon or toggle Control Center (quick settings) from any mode.
-  controlCenter,
+  toggleKeyboard, keyboardInput, navigationInput, appDrawer, controlCenter,
 }
 
-/// One gamepad or keyboard-driven action on mobile Home/app drawer or Recents.
 enum DenialShellNavigationInput { up, down, left, right, select, back, kill }
-
-/// Which mobile shell surface is showing: none, Home (including its app
-/// drawer), or Recents.
 enum DenialShellNavigationSurface { none, home, recents }
-
-/// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
-enum DenialShellKeyboardInput {
-  up,
-  down,
-  left,
-  right,
-  select,
-  backspace,
-  space,
-  shift,
-  enter,
-  dismiss,
-  candidatePrev,
-  candidateNext,
-}
-
-/// What a keyboard input does when its normal effect is unavailable (a
-/// candidate switch with no candidates in the strip).
+enum DenialShellKeyboardInput { up, down, left, right, select, backspace, space, shift, enter, dismiss, candidatePrev, candidateNext }
 enum DenialShellKeyboardFallback { shift, space }
 
 class DenialShellActionEvent {
@@ -90,14 +52,8 @@ class DenialShellActionEvent {
   final int? textureId;
   final int? workspaceId;
 
-  /// Which input [DenialShellAction.keyboardInput] carries; null otherwise.
   final DenialShellKeyboardInput? keyboardInput;
-
-  /// What [keyboardInput] falls back to when its normal effect is unavailable
-  /// (for example candidate switching with no candidates); null otherwise.
   final DenialShellKeyboardFallback? keyboardFallback;
-
-  /// Which input [DenialShellAction.navigationInput] carries; null otherwise.
   final DenialShellNavigationInput? navigationInput;
 }
 

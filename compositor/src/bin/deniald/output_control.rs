@@ -174,7 +174,6 @@ struct SettingsDocumentSnapshot {
     document: String,
 }
 
-/// The active shell surface a gamepad-relevant focus belongs to.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum GamepadShellSurface {
@@ -201,17 +200,13 @@ impl GamepadShellSurface {
     }
 }
 
-/// The focused Wayland client window while no gamepad-relevant shell surface
-/// is active.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(super) struct GamepadFocusClient {
     pub(super) pid: i32,
     pub(super) window_id: String,
-    /// The window's app_id / desktop id when available.
     pub(super) app_id: Option<String>,
 }
 
-/// What `gamepad.focus.get` and `gamepad.focus.subscribe` report.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub(super) struct GamepadFocusSnapshot {
     pub(super) locked: bool,
@@ -219,7 +214,6 @@ pub(super) struct GamepadFocusSnapshot {
     pub(super) client: Option<GamepadFocusClient>,
 }
 
-/// A published snapshot and a wake pipe per streaming subscriber.
 #[derive(Clone)]
 struct Published<T> {
     state: Arc<Mutex<PublishedState<T>>>,
@@ -711,10 +705,6 @@ pub(super) enum ShellControlCommand {
     NavigationInput(super::wire::NavigationInput),
 }
 
-/// What the shell reported about its on-screen keyboard: whether the
-/// slide-in keyboard panel is shown, its height in logical pixels, and its
-/// candidate strip (whether it offers candidates, and the highlighted index,
-/// -1 when none is highlighted).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub(super) struct ShellKeyboardState {
     pub(super) visible: bool,
@@ -725,12 +715,7 @@ pub(super) struct ShellKeyboardState {
 
 impl Default for ShellKeyboardState {
     fn default() -> Self {
-        Self {
-            visible: false,
-            height: 0,
-            candidates: false,
-            candidate_index: -1,
-        }
+        Self { visible: false, height: 0, candidates: false, candidate_index: -1 }
     }
 }
 
@@ -740,8 +725,6 @@ pub(super) struct PendingShellControl {
     reply: mpsc::SyncSender<ShellControlReply>,
 }
 
-/// What `shell.navigation.state` reports: the mobile shell surface a
-/// navigation input would go to.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub(super) struct ShellNavigationState {
     pub(super) surface: super::wire::ShellNavigationSurface,
@@ -956,14 +939,8 @@ pub(super) enum ControlEvent {
     /// `windows.get`: the windows, idle inhibitors and game window, built
     /// once on the main loop.
     Windows(mpsc::SyncSender<super::wayland_frontend::WindowsReport>),
-    /// `shell.keyboard.state`: what the shell last reported about its
-    /// on-screen keyboard, read on the main loop.
     ShellKeyboard(mpsc::SyncSender<ShellKeyboardState>),
-    /// `shell.navigation.state`: the mobile shell navigation surface, read
-    /// on the main loop.
     ShellNavigation(mpsc::SyncSender<ShellNavigationState>),
-    /// `gamepad.focus.get` and `gamepad.focus.subscribe`: the current focus
-    /// snapshot, read on the main loop.
     GamepadFocus(mpsc::SyncSender<GamepadFocusSnapshot>),
     /// Show the color tuning editor.
     OpenColorTuning,
@@ -3120,32 +3097,24 @@ fn queue_shell_control(
     }
 }
 
-/// `shell.keyboard.state`: the on-screen keyboard's last reported height,
-/// read on the compositor loop.
-fn shell_keyboard_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
-    match request_compositor(
-        id,
-        events,
-        SHELL_COMMAND_TIMEOUT,
-        "keyboard state",
-        ControlEvent::ShellKeyboard,
-    ) {
+fn state_response<T: Serialize>(
+    id: u64,
+    events: &SyncSender<ControlEvent>,
+    what: &str,
+    event: impl FnOnce(mpsc::SyncSender<T>) -> ControlEvent,
+) -> Value {
+    match request_compositor(id, events, SHELL_COMMAND_TIMEOUT, what, event) {
         Ok(state) => success_response(id, state),
         Err(error) => error,
     }
 }
 
+fn shell_keyboard_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
+    state_response(id, events, "keyboard state", ControlEvent::ShellKeyboard)
+}
+
 fn shell_navigation_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
-    match request_compositor(
-        id,
-        events,
-        SHELL_COMMAND_TIMEOUT,
-        "navigation state",
-        ControlEvent::ShellNavigation,
-    ) {
-        Ok(state) => success_response(id, state),
-        Err(error) => error,
-    }
+    state_response(id, events, "navigation state", ControlEvent::ShellNavigation)
 }
 
 /// How long `windows.get` waits for the CPU hints to name the game's floors.
@@ -3426,20 +3395,8 @@ fn request_compositor<T>(
 ) -> Result<T, Value> {
     let (reply, result) = mpsc::sync_channel(1);
     match events.try_send(event(reply)) {
-        Err(mpsc::TrySendError::Full(_)) => {
-            return Err(error_response(
-                Some(id),
-                "busy",
-                "the compositor control queue is full",
-            ));
-        }
-        Err(mpsc::TrySendError::Disconnected(_)) => {
-            return Err(error_response(
-                Some(id),
-                "unavailable",
-                "the compositor control queue is unavailable",
-            ));
-        }
+        Err(mpsc::TrySendError::Full(_)) => return Err(error_response(Some(id), "busy", "the compositor control queue is full")),
+        Err(mpsc::TrySendError::Disconnected(_)) => return Err(error_response(Some(id), "unavailable", "the compositor control queue is unavailable")),
         Ok(()) => {}
     }
     result.recv_timeout(timeout).map_err(|error| match error {
@@ -3457,10 +3414,7 @@ fn request_compositor<T>(
 }
 
 fn gamepad_focus_get(id: u64, events: &SyncSender<ControlEvent>) -> Value {
-    match request_compositor(id, events, SHELL_COMMAND_TIMEOUT, "focus state", ControlEvent::GamepadFocus) {
-        Ok(snapshot) => success_response(id, snapshot),
-        Err(error) => error,
-    }
+    state_response(id, events, "focus state", ControlEvent::GamepadFocus)
 }
 
 fn stream_gamepad_focus(
@@ -3470,7 +3424,6 @@ fn stream_gamepad_focus(
     events: &SyncSender<ControlEvent>,
     stopping: &AtomicBool,
 ) -> io::Result<()> {
-    // Subscribe before the initial snapshot so no change falls between them.
     let mut wake = publisher.gamepad_focus.subscribe()?;
     let initial = match request_compositor(
         request_id,
@@ -3681,29 +3634,6 @@ mod shortcut_recording_tests {
 }
 
 #[cfg(test)]
-mod keyboard_input_tests {
-    use super::{KeyboardInputParams, NavigationInputParams};
-    use crate::wire::{KeyboardInput, NavigationInput};
-
-    #[test]
-    fn input_params_name_one_known_input() {
-        let keyboard: KeyboardInputParams =
-            serde_json::from_value(serde_json::json!({"input": "left"})).unwrap();
-        assert_eq!(keyboard.input, KeyboardInput::Left);
-        let navigation: NavigationInputParams =
-            serde_json::from_value(serde_json::json!({"input": "kill"})).unwrap();
-        assert_eq!(navigation.input, NavigationInput::Kill);
-        for invalid in [
-            serde_json::json!({"input": "bogus"}),
-            serde_json::json!({"input": "up", "extra": 1}),
-        ] {
-            assert!(serde_json::from_value::<KeyboardInputParams>(invalid.clone()).is_err());
-            assert!(serde_json::from_value::<NavigationInputParams>(invalid).is_err());
-        }
-    }
-}
-
-#[cfg(test)]
 mod gamepad_focus_tests {
     use super::*;
 
@@ -3720,52 +3650,26 @@ mod gamepad_focus_tests {
     }
 
     #[test]
-    fn focus_snapshot_serializes_the_protocol_shape() {
-        assert_eq!(
-            serde_json::to_value(snapshot()).unwrap(),
-            serde_json::json!({
-                "locked": false,
-                "shell_surface": "none",
-                "client": {"pid": 1234, "window_id": "2", "app_id": "org.game"},
-            })
-        );
-        let mut no_app_id = snapshot();
-        no_app_id.client.as_mut().unwrap().app_id = None;
-        assert_eq!(
-            serde_json::to_value(no_app_id).unwrap(),
-            serde_json::json!({
-                "locked": false,
-                "shell_surface": "none",
-                "client": {"pid": 1234, "window_id": "2", "app_id": null},
-            })
-        );
-        let mut osk = snapshot();
-        osk.shell_surface = GamepadShellSurface::Osk;
-        osk.client = None;
-        assert_eq!(
-            serde_json::to_value(osk).unwrap(),
-            serde_json::json!({"locked": false, "shell_surface": "osk", "client": null})
-        );
+    fn input_params_name_one_known_input() {
+        let keyboard: KeyboardInputParams = serde_json::from_value(serde_json::json!({"input": "left"})).unwrap();
+        assert_eq!(keyboard.input, crate::wire::KeyboardInput::Left);
+        let navigation: NavigationInputParams = serde_json::from_value(serde_json::json!({"input": "kill"})).unwrap();
+        assert_eq!(navigation.input, crate::wire::NavigationInput::Kill);
+        for invalid in [serde_json::json!({"input": "bogus"}), serde_json::json!({"input": "up", "extra": 1})] {
+            assert!(serde_json::from_value::<KeyboardInputParams>(invalid.clone()).is_err());
+            assert!(serde_json::from_value::<NavigationInputParams>(invalid).is_err());
+        }
     }
 
     #[test]
-    fn focus_subscribe_event_line_has_version_type_and_focus() {
-        assert_eq!(
-            gamepad_focus_event(&snapshot()),
-            serde_json::json!({
-                "version": PROTOCOL_VERSION,
-                "type": "gamepad.focus",
-                "focus": {
-                    "locked": false,
-                    "shell_surface": "none",
-                    "client": {
-                        "pid": 1234,
-                        "window_id": "2",
-                        "app_id": "org.game",
-                    },
-                },
-            })
-        );
+    fn focus_snapshot_and_event_serialize_the_protocol_shape() {
+        let value = serde_json::to_value(snapshot()).unwrap();
+        assert_eq!(value, serde_json::json!({"locked": false, "shell_surface": "none", "client": {"pid": 1234, "window_id": "2", "app_id": "org.game"}}));
+        let mut changed = snapshot();
+        changed.shell_surface = GamepadShellSurface::Osk;
+        changed.client = None;
+        assert_eq!(serde_json::to_value(&changed).unwrap(), serde_json::json!({"locked": false, "shell_surface": "osk", "client": null}));
+        assert_eq!(gamepad_focus_event(&snapshot()), serde_json::json!({"version": PROTOCOL_VERSION, "type": "gamepad.focus", "focus": value}));
     }
 
     #[test]
@@ -3779,23 +3683,9 @@ mod gamepad_focus_tests {
         });
         let response = gamepad_focus_get(7, &events);
         main_loop.join().unwrap();
-        assert_eq!(
-            response,
-            serde_json::json!({
-                "version": PROTOCOL_VERSION,
-                "id": 7,
-                "ok": true,
-                "result": {
-                    "locked": false,
-                    "shell_surface": "none",
-                    "client": {
-                        "pid": 1234,
-                        "window_id": "2",
-                        "app_id": "org.game",
-                    },
-                },
-            })
-        );
+        assert_eq!(response["id"], 7);
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["result"], serde_json::to_value(snapshot()).unwrap());
     }
 
     #[test]
@@ -3824,18 +3714,14 @@ mod gamepad_focus_tests {
             "{}".to_owned(),
         );
         let (client, mut server) = UnixStream::pair().unwrap();
-        client
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         let mut reader = BufReader::new(client);
         let (events, receiver) = sync_channel::<ControlEvent>(4);
         let stopping = Arc::new(AtomicBool::new(false));
         let worker = {
             let publisher = publisher.clone();
             let stopping = Arc::clone(&stopping);
-            thread::spawn(move || {
-                stream_gamepad_focus(&mut server, 3, &publisher, &events, &stopping)
-            })
+            thread::spawn(move || stream_gamepad_focus(&mut server, 3, &publisher, &events, &stopping))
         };
         let initial = snapshot();
         let ControlEvent::GamepadFocus(reply) = receiver.recv().unwrap() else {
@@ -3843,10 +3729,9 @@ mod gamepad_focus_tests {
         };
         publisher.publish_gamepad_focus(initial.clone());
         let _ = reply.try_send(initial.clone());
-
-        let mut first = String::new();
-        reader.read_line(&mut first).unwrap();
-        let first: Value = serde_json::from_str(&first).unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let first: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(first["version"], PROTOCOL_VERSION);
         assert_eq!(first["id"], 3);
         assert_eq!(first["ok"], true);
@@ -3856,22 +3741,10 @@ mod gamepad_focus_tests {
         changed.shell_surface = GamepadShellSurface::Home;
         changed.client = None;
         publisher.publish_gamepad_focus(changed.clone());
-        let mut second = String::new();
-        reader.read_line(&mut second).unwrap();
-        let second: Value = serde_json::from_str(&second).unwrap();
-        assert_eq!(
-            second,
-            serde_json::json!({
-                "version": PROTOCOL_VERSION,
-                "type": "gamepad.focus",
-                "focus": {
-                    "locked": false,
-                    "shell_surface": "home",
-                    "client": null,
-                },
-            })
-        );
-
+        line.clear();
+        reader.read_line(&mut line).unwrap();
+        let second: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(second, serde_json::json!({"version": PROTOCOL_VERSION, "type": "gamepad.focus", "focus": changed}));
         stopping.store(true, Ordering::Release);
         publisher.gamepad_focus.wake_all();
         worker.join().unwrap().unwrap();

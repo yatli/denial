@@ -350,8 +350,6 @@ pub enum KeyboardCommand {
     Paste,
     /// Selects all text in the focused editor or client.
     SelectAll,
-    /// The shell's candidate strip: how many candidates it offers, and the
-    /// highlighted candidate index (-1 when none is highlighted).
     Candidates {
         count: u32,
         index: i32,
@@ -539,12 +537,9 @@ pub enum ShellAction {
     ControlCenter,
 }
 
-/// What a keyboard input does when its normal effect is unavailable.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum KeyboardFallback {
-    Shift,
-    Space,
-}
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyboardFallback { Shift, Space }
 
 impl KeyboardFallback {
     fn wire(self) -> fb::KeyboardFallbackKind {
@@ -555,38 +550,19 @@ impl KeyboardFallback {
     }
 }
 
-/// One gamepad or keyboard-driven action on the shell's on-screen keyboard.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KeyboardInput {
-    Up,
-    Down,
-    Left,
-    Right,
-    Select,
-    Backspace,
-    Space,
-    Shift,
-    Enter,
-    Dismiss,
+    Up, Down, Left, Right, Select, Backspace, Space, Shift, Enter, Dismiss,
     #[serde(rename = "candidate_prev")]
     CandidatePrev,
     #[serde(rename = "candidate_next")]
     CandidateNext,
 }
 
-/// One D-pad or button action on mobile Home/app drawer or Recents.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum NavigationInput {
-    Up,
-    Down,
-    Left,
-    Right,
-    Select,
-    Back,
-    Kill,
-}
+pub enum NavigationInput { Up, Down, Left, Right, Select, Back, Kill }
 
 impl NavigationInput {
     fn wire(self) -> fb::NavigationInputKind {
@@ -602,14 +578,11 @@ impl NavigationInput {
     }
 }
 
-/// The mobile shell surface a navigation input goes to.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ShellNavigationSurface {
     #[default]
-    None,
-    Home,
-    Recents,
+    None, Home, Recents,
 }
 
 impl ShellNavigationSurface {
@@ -1484,7 +1457,6 @@ impl WireBridge {
         self.pending_keyboard_commands.drain(..)
     }
 
-    /// The newest navigation surface the shell reported.
     pub fn take_navigation_surface(&mut self) -> Option<ShellNavigationSurface> {
         self.pending_navigation_surface.take()
     }

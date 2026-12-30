@@ -213,57 +213,33 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     });
   }
 
-  ShellNavigationSurface _shellNavigationSurface(ReferenceShellState state) =>
-      shellNavigationSurfaceFor(
-        mobilePresentation: widget.mobilePresentation,
-        deskBeside: widget.deskBeside,
-        lockLayerVisible: state.lockLayerVisible,
-        quickSettingsEngaged: state.quickSettingsEngaged,
-        edgePanelEngaged: state.edgePanelEngaged,
-        overviewVisible: state.overviewVisible,
-        primaryWindowNull: state.primaryWindow == null,
-        homeTransitionActive: state.homeTransitionActive,
-        launchTransitionActive: state.launchTransitionActive,
-        gestureIdle: state.gesture == GestureDragPhase.idle,
-      );
-
-  DenialShellNavigationSurface _navigationSurfaceFor(
-    ReferenceShellState state,
-  ) => switch (_shellNavigationSurface(state)) {
+  ShellNavigationSurface _shellNavigationSurface(ReferenceShellState state) => shellNavigationSurfaceFor(
+    mobilePresentation: widget.mobilePresentation, deskBeside: widget.deskBeside,
+    lockLayerVisible: state.lockLayerVisible, quickSettingsEngaged: state.quickSettingsEngaged,
+    edgePanelEngaged: state.edgePanelEngaged, overviewVisible: state.overviewVisible,
+    primaryWindowNull: state.primaryWindow == null, homeTransitionActive: state.homeTransitionActive,
+    launchTransitionActive: state.launchTransitionActive, gestureIdle: state.gesture == GestureDragPhase.idle,
+  );
+  DenialShellNavigationSurface _navigationSurfaceFor(ReferenceShellState state) => switch (_shellNavigationSurface(state)) {
     ShellNavigationSurface.none => DenialShellNavigationSurface.none,
     ShellNavigationSurface.home => DenialShellNavigationSurface.home,
     ShellNavigationSurface.recents => DenialShellNavigationSurface.recents,
   };
-
-  void _reportNavigationSurface(DenialShellNavigationSurface surface) {
-    ref.read(denialBridgeProvider).reportShellNavigationSurface(surface);
-  }
-
+  void _reportNavigationSurface(DenialShellNavigationSurface surface) => ref.read(denialBridgeProvider).reportShellNavigationSurface(surface);
   List<MobileDeckCard> _recentsOrder(ReferenceShellState state) => [
-    for (final id in ref.read(referenceShellProvider.notifier).deck.order)
-      ?state.deckCardsById[id],
+    for (final id in ref.read(referenceShellProvider.notifier).deck.order) ?state.deckCardsById[id],
   ];
-
   void _ensureRecentsFocus() {
     final state = ref.read(referenceShellProvider);
     final order = _recentsOrder(state);
     if (order.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
-    final current = ref.read(shellNavigationFocusProvider).recentsCardId;
-    if (order.any((card) => card.id == current)) return;
-    final index = ref
-        .read(referenceShellProvider.notifier)
-        .deck
-        .row
-        .target
-        .round()
-        .clamp(0, order.length - 1);
+    if (order.any((card) => card.id == ref.read(shellNavigationFocusProvider).recentsCardId)) return;
+    final index = ref.read(referenceShellProvider.notifier).deck.row.target.round().clamp(0, order.length - 1);
     focus.setRecentsFocus(order[index].id);
   }
-
   void _handleNavigationInput(DenialShellNavigationInput input) {
-    final state = ref.read(referenceShellProvider);
-    final surface = _navigationSurfaceFor(state);
+    final surface = _navigationSurfaceFor(ref.read(referenceShellProvider));
     if (surface == DenialShellNavigationSurface.none) return;
     if (surface == DenialShellNavigationSurface.recents) {
       _handleRecentsNavigation(input);
@@ -271,7 +247,6 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
       ref.read(shellNavigationInputProvider).send(input);
     }
   }
-
   void _handleRecentsNavigation(DenialShellNavigationInput input) {
     final state = ref.read(referenceShellProvider);
     final controller = ref.read(referenceShellProvider.notifier);
@@ -281,9 +256,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
       if (input == DenialShellNavigationInput.back) controller.closeOverview();
       return;
     }
-    var index = order.indexWhere(
-      (card) => card.id == ref.read(shellNavigationFocusProvider).recentsCardId,
-    );
+    var index = order.indexWhere((card) => card.id == ref.read(shellNavigationFocusProvider).recentsCardId);
     if (index < 0) {
       index = controller.deck.row.target.round().clamp(0, order.length - 1);
       focus.setRecentsFocus(order[index].id);
@@ -291,31 +264,19 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     switch (input) {
       case DenialShellNavigationInput.left:
       case DenialShellNavigationInput.right:
-        final next = wrapNavigationStep(
-          index,
-          order.length,
-          input == DenialShellNavigationInput.left ? -1 : 1,
-        );
+        final next = wrapNavigationStep(index, order.length, input == DenialShellNavigationInput.left ? -1 : 1);
         focus.setRecentsFocus(order[next].id);
-        if (!controller.deck.row.held) {
-          controller.deck.row.settle(next.toDouble(), ShellSprings.appStrip);
-        }
+        if (!controller.deck.row.held) controller.deck.row.settle(next.toDouble(), ShellSprings.appStrip);
       case DenialShellNavigationInput.select:
-        final card = order[index];
         focus.setRecentsFocus(null);
-        controller.openCardFromRecents(card);
+        controller.openCardFromRecents(order[index]);
       case DenialShellNavigationInput.back:
         focus.setRecentsFocus(null);
         controller.closeOverview();
       case DenialShellNavigationInput.kill:
-        final card = order[index];
-        controller.dismissCardFromRecents(card);
+        controller.dismissCardFromRecents(order[index]);
         final remaining = _recentsOrder(ref.read(referenceShellProvider));
-        focus.setRecentsFocus(
-          remaining.isEmpty
-              ? null
-              : remaining[index.clamp(0, remaining.length - 1)].id,
-        );
+        focus.setRecentsFocus(remaining.isEmpty ? null : remaining[index.clamp(0, remaining.length - 1)].id);
       case DenialShellNavigationInput.up:
       case DenialShellNavigationInput.down:
         break;

@@ -3314,195 +3314,87 @@ fn mobile_split_requests_and_divider_snapshots_round_trip() {
 fn keyboard_shell_actions_encode_their_kind_and_input() {
     let mut bridge = bridge();
     for (action, kind, input, fallback) in [
-        (
-            ShellAction::ToggleKeyboard,
-            fb::ShellActionKind::ToggleKeyboard,
-            fb::KeyboardInputKind::Up,
-            fb::KeyboardFallbackKind::None,
-        ),
-        (
-            ShellAction::KeyboardInput {
-                input: KeyboardInput::Select,
-                fallback: None,
-            },
-            fb::ShellActionKind::KeyboardInput,
-            fb::KeyboardInputKind::Select,
-            fb::KeyboardFallbackKind::None,
-        ),
-        (
-            ShellAction::KeyboardInput {
-                input: KeyboardInput::CandidateNext,
-                fallback: Some(KeyboardFallback::Space),
-            },
-            fb::ShellActionKind::KeyboardInput,
-            fb::KeyboardInputKind::CandidateNext,
-            fb::KeyboardFallbackKind::Space,
-        ),
-        (
-            ShellAction::KeyboardInput {
-                input: KeyboardInput::Dismiss,
-                fallback: None,
-            },
-            fb::ShellActionKind::KeyboardInput,
-            fb::KeyboardInputKind::Dismiss,
-            fb::KeyboardFallbackKind::None,
-        ),
+        (ShellAction::ToggleKeyboard, fb::ShellActionKind::ToggleKeyboard, fb::KeyboardInputKind::Up, fb::KeyboardFallbackKind::None),
+        (ShellAction::KeyboardInput { input: KeyboardInput::Select, fallback: None }, fb::ShellActionKind::KeyboardInput, fb::KeyboardInputKind::Select, fb::KeyboardFallbackKind::None),
+        (ShellAction::KeyboardInput { input: KeyboardInput::CandidateNext, fallback: Some(KeyboardFallback::Space) }, fb::ShellActionKind::KeyboardInput, fb::KeyboardInputKind::CandidateNext, fb::KeyboardFallbackKind::Space),
+        (ShellAction::KeyboardInput { input: KeyboardInput::Dismiss, fallback: None }, fb::ShellActionKind::KeyboardInput, fb::KeyboardInputKind::Dismiss, fb::KeyboardFallbackKind::None),
     ] {
         let bytes = bridge.encode_shell_action(action, None, None).unwrap();
         let envelope = fb::root_as_envelope(bytes).unwrap();
         assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
         let payload = envelope.payload_as_shell_action().unwrap();
-        assert_eq!(payload.action(), kind);
-        assert_eq!(payload.keyboard_input(), input);
-        assert_eq!(payload.keyboard_fallback(), fallback);
+        assert_eq!((payload.action(), payload.keyboard_input(), payload.keyboard_fallback()), (kind, input, fallback));
     }
 }
 
 #[test]
-fn keyboard_input_names_match_the_control_schema() {
+fn input_names_match_the_control_schema() {
     for (name, input) in [
-        ("up", KeyboardInput::Up),
-        ("down", KeyboardInput::Down),
-        ("left", KeyboardInput::Left),
-        ("right", KeyboardInput::Right),
-        ("select", KeyboardInput::Select),
-        ("backspace", KeyboardInput::Backspace),
-        ("space", KeyboardInput::Space),
-        ("shift", KeyboardInput::Shift),
-        ("enter", KeyboardInput::Enter),
-        ("dismiss", KeyboardInput::Dismiss),
-        ("candidate_prev", KeyboardInput::CandidatePrev),
-        ("candidate_next", KeyboardInput::CandidateNext),
+        ("up", KeyboardInput::Up), ("down", KeyboardInput::Down), ("left", KeyboardInput::Left),
+        ("right", KeyboardInput::Right), ("select", KeyboardInput::Select), ("backspace", KeyboardInput::Backspace),
+        ("space", KeyboardInput::Space), ("shift", KeyboardInput::Shift), ("enter", KeyboardInput::Enter),
+        ("dismiss", KeyboardInput::Dismiss), ("candidate_prev", KeyboardInput::CandidatePrev), ("candidate_next", KeyboardInput::CandidateNext),
     ] {
-        let parsed: KeyboardInput = serde_json::from_value(serde_json::json!(name)).unwrap();
-        assert_eq!(parsed, input);
+        assert_eq!(serde_json::from_value::<KeyboardInput>(serde_json::json!(name)).unwrap(), input);
     }
     assert!(serde_json::from_value::<KeyboardInput>(serde_json::json!("bogus")).is_err());
+    for (name, input) in [
+        ("up", NavigationInput::Up), ("down", NavigationInput::Down), ("left", NavigationInput::Left),
+        ("right", NavigationInput::Right), ("select", NavigationInput::Select), ("back", NavigationInput::Back), ("kill", NavigationInput::Kill),
+    ] {
+        assert_eq!(serde_json::from_value::<NavigationInput>(serde_json::json!(name)).unwrap(), input);
+    }
+    assert!(serde_json::from_value::<NavigationInput>(serde_json::json!("bogus")).is_err());
 }
 
-fn candidates_command(count: u32, index: i32) -> Vec<u8> {
+fn keyboard_command_envelope(kind: fb::KeyboardCommandKind, count: u32, index: i32) -> Vec<u8> {
     let mut builder = FlatBufferBuilder::new();
-    let command = fb::KeyboardCommand::create(
-        &mut builder,
-        &fb::KeyboardCommandArgs {
-            kind: fb::KeyboardCommandKind::Candidates,
-            candidate_count: count,
-            candidate_index: index,
-            ..Default::default()
-        },
-    );
-    let envelope = fb::Envelope::create(
-        &mut builder,
-        &fb::EnvelopeArgs {
-            protocol_version: PROTOCOL_VERSION,
-            sequence: 1,
-            payload_type: fb::Payload::KeyboardCommand,
-            payload: Some(command.as_union_value()),
-            ..Default::default()
-        },
-    );
+    let command = fb::KeyboardCommand::create(&mut builder, &fb::KeyboardCommandArgs {
+        kind, candidate_count: count, candidate_index: index, ..Default::default()
+    });
+    let envelope = fb::Envelope::create(&mut builder, &fb::EnvelopeArgs {
+        protocol_version: PROTOCOL_VERSION, sequence: 1, payload_type: fb::Payload::KeyboardCommand,
+        payload: Some(command.as_union_value()), ..Default::default()
+    });
     fb::finish_envelope_buffer(&mut builder, envelope);
     builder.finished_data().to_vec()
 }
 
 #[test]
-fn candidates_decode_count_and_highlight_index_within_bounds() {
+fn candidates_decode_within_bounds_and_reject_other_commands() {
     let mut bridge = bridge();
-    bridge.handle(&candidates_command(0, -1)).unwrap();
-    bridge.handle(&candidates_command(3, -1)).unwrap();
-    bridge.handle(&candidates_command(3, 2)).unwrap();
+    for (count, index) in [(0, -1), (3, -1), (3, 2)] {
+        bridge.handle(&keyboard_command_envelope(fb::KeyboardCommandKind::Candidates, count, index)).unwrap();
+    }
     assert_eq!(
-        bridge
-            .pending_keyboard_commands
-            .drain(..)
-            .collect::<Vec<_>>(),
-        [
-            KeyboardCommand::Candidates {
-                count: 0,
-                index: -1
-            },
-            KeyboardCommand::Candidates {
-                count: 3,
-                index: -1
-            },
-            KeyboardCommand::Candidates {
-                count: 3,
-                index: 2
-            },
-        ]
+        bridge.pending_keyboard_commands.drain(..).collect::<Vec<_>>(),
+        [KeyboardCommand::Candidates { count: 0, index: -1 }, KeyboardCommand::Candidates { count: 3, index: -1 }, KeyboardCommand::Candidates { count: 3, index: 2 }]
     );
-    for (count, index) in [
-        (MAX_KEYBOARD_CANDIDATES + 1, -1),
-        (0, 0),
-        (3, 3),
-        (3, -2),
-    ] {
-        assert!(bridge.handle(&candidates_command(count, index)).is_err());
+    for (count, index) in [(MAX_KEYBOARD_CANDIDATES + 1, -1), (0, 0), (3, 3), (3, -2)] {
+        assert!(bridge.handle(&keyboard_command_envelope(fb::KeyboardCommandKind::Candidates, count, index)).is_err());
     }
     assert!(bridge.pending_keyboard_commands.is_empty());
+    assert!(bridge.handle(&keyboard_command_envelope(fb::KeyboardCommandKind::NextLayout, 1, -1)).is_err());
 }
 
 #[test]
-fn other_keyboard_commands_reject_candidate_fields() {
-    let mut builder = FlatBufferBuilder::new();
-    let command = fb::KeyboardCommand::create(
-        &mut builder,
-        &fb::KeyboardCommandArgs {
-            kind: fb::KeyboardCommandKind::NextLayout,
-            candidate_count: 1,
-            ..Default::default()
-        },
-    );
-    let envelope = fb::Envelope::create(
-        &mut builder,
-        &fb::EnvelopeArgs {
-            protocol_version: PROTOCOL_VERSION,
-            sequence: 1,
-            payload_type: fb::Payload::KeyboardCommand,
-            payload: Some(command.as_union_value()),
-            ..Default::default()
-        },
-    );
-    fb::finish_envelope_buffer(&mut builder, envelope);
-    let mut bridge = bridge();
-    assert!(bridge.handle(builder.finished_data()).is_err());
-}
-
-#[test]
-fn navigation_shell_actions_encode_their_kind_and_input() {
+fn navigation_and_system_shell_actions_encode_their_kinds() {
     let mut bridge = bridge();
     for (action, input) in [
-        (NavigationInput::Up, fb::NavigationInputKind::Up),
-        (NavigationInput::Select, fb::NavigationInputKind::Select),
-        (NavigationInput::Back, fb::NavigationInputKind::Back),
-        (NavigationInput::Kill, fb::NavigationInputKind::Kill),
+        (NavigationInput::Up, fb::NavigationInputKind::Up), (NavigationInput::Select, fb::NavigationInputKind::Select),
+        (NavigationInput::Back, fb::NavigationInputKind::Back), (NavigationInput::Kill, fb::NavigationInputKind::Kill),
     ] {
-        let bytes = bridge
-            .encode_shell_action(ShellAction::NavigationInput(action), None, None)
-            .unwrap();
+        let bytes = bridge.encode_shell_action(ShellAction::NavigationInput(action), None, None).unwrap();
         let envelope = fb::root_as_envelope(bytes).unwrap();
-        assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
         let payload = envelope.payload_as_shell_action().unwrap();
-        assert_eq!(payload.action(), fb::ShellActionKind::NavigationInput);
-        assert_eq!(payload.navigation_input(), input);
+        assert_eq!((envelope.payload_type(), payload.action(), payload.navigation_input()), (fb::Payload::ShellAction, fb::ShellActionKind::NavigationInput, input));
     }
-}
-
-#[test]
-fn navigation_input_names_match_the_control_schema() {
-    for (name, input) in [
-        ("up", NavigationInput::Up),
-        ("down", NavigationInput::Down),
-        ("left", NavigationInput::Left),
-        ("right", NavigationInput::Right),
-        ("select", NavigationInput::Select),
-        ("back", NavigationInput::Back),
-        ("kill", NavigationInput::Kill),
-    ] {
-        let parsed: NavigationInput = serde_json::from_value(serde_json::json!(name)).unwrap();
-        assert_eq!(parsed, input);
+    for (action, kind) in [(ShellAction::AppDrawer, fb::ShellActionKind::AppDrawer), (ShellAction::ControlCenter, fb::ShellActionKind::ControlCenter)] {
+        let bytes = bridge.encode_shell_action(action, None, None).unwrap();
+        let envelope = fb::root_as_envelope(bytes).unwrap();
+        let payload = envelope.payload_as_shell_action().unwrap();
+        assert_eq!((envelope.payload_type(), payload.action()), (fb::Payload::ShellAction, kind));
     }
-    assert!(serde_json::from_value::<NavigationInput>(serde_json::json!("bogus")).is_err());
 }
 
 #[test]
@@ -3513,38 +3405,14 @@ fn shell_navigation_state_decodes_and_takes_surface() {
         (fb::ShellNavigationSurface::None, ShellNavigationSurface::None),
     ] {
         let mut builder = FlatBufferBuilder::new();
-        let state = fb::ShellNavigationState::create(
-            &mut builder,
-            &fb::ShellNavigationStateArgs { surface: wire },
-        );
-        let envelope = fb::Envelope::create(
-            &mut builder,
-            &fb::EnvelopeArgs {
-                protocol_version: PROTOCOL_VERSION,
-                sequence: 1,
-                payload_type: fb::Payload::ShellNavigationState,
-                payload: Some(state.as_union_value()),
-                ..Default::default()
-            },
-        );
+        let state = fb::ShellNavigationState::create(&mut builder, &fb::ShellNavigationStateArgs { surface: wire });
+        let envelope = fb::Envelope::create(&mut builder, &fb::EnvelopeArgs {
+            protocol_version: PROTOCOL_VERSION, sequence: 1, payload_type: fb::Payload::ShellNavigationState,
+            payload: Some(state.as_union_value()), ..Default::default()
+        });
         fb::finish_envelope_buffer(&mut builder, envelope);
         let mut bridge = bridge();
         bridge.handle(builder.finished_data()).unwrap();
         assert_eq!(bridge.take_navigation_surface(), Some(surface));
-    }
-}
-
-#[test]
-fn app_drawer_and_control_center_encode_their_kinds() {
-    let mut bridge = bridge();
-    for (action, kind) in [
-        (ShellAction::AppDrawer, fb::ShellActionKind::AppDrawer),
-        (ShellAction::ControlCenter, fb::ShellActionKind::ControlCenter),
-    ] {
-        let bytes = bridge.encode_shell_action(action, None, None).unwrap();
-        let envelope = fb::root_as_envelope(bytes).unwrap();
-        assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
-        let payload = envelope.payload_as_shell_action().unwrap();
-        assert_eq!(payload.action(), kind);
     }
 }

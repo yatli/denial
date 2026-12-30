@@ -345,7 +345,7 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
                 Ok(Command::KeyboardInput(name.to_owned()))
             }
             other => Err(CliError::usage(format!(
-                "unknown keyboard input {other:?}; expected up, down, left, right, select, backspace, space, shift, enter, dismiss, candidate_prev or candidate_next"
+                "unknown keyboard input {other:?}"
             ))),
         },
         ["navigation"] | ["navigation", "state"] | ["navigation", "status"] => {
@@ -356,7 +356,7 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
                 Ok(Command::NavigationInput(name.to_owned()))
             }
             other => Err(CliError::usage(format!(
-                "unknown navigation input {other:?}; expected up, down, left, right, select, back or kill"
+                "unknown navigation input {other:?}"
             ))),
         },
         _ => Err(CliError::usage(format!(
@@ -2048,15 +2048,11 @@ Commands:
   color app APP_ID lut load FILE Grade one app's windows with a .cube LUT
   color app APP_ID lut clear     Remove an app's LUT
   color tune                     Open the color tuning editor
-  keyboard [state]               Show whether the shell software keyboard is visible
-  keyboard toggle                Show or hide the shell software keyboard
-  keyboard input INPUT           Send one input to the visible software keyboard:
-                                 up, down, left, right, select, backspace, space,
-                                 shift, enter, dismiss, candidate_prev or candidate_next
-  navigation [state]             Show the mobile shell navigation surface
-                                 (none, home or recents)
-  navigation input INPUT         Send one input to Home/app drawer or Recents:
-                                 up, down, left, right, select, back or kill
+  keyboard [state]               Show software keyboard state
+  keyboard toggle                Show or hide the software keyboard
+  keyboard input INPUT           up|down|left|right|select|backspace|space|shift|enter|dismiss|candidate_prev|candidate_next
+  navigation [state]             Show navigation surface (none, home or recents)
+  navigation input INPUT         up|down|left|right|select|back|kill
   ui status                      Show detailed Flutter runtime state
   ui setup [PATH]                Create, prepare and start an editable Denial UI
   ui workspace PATH              Select a Flutter source workspace
@@ -2112,36 +2108,14 @@ mod windows_command_tests {
     }
 
     #[test]
-    fn keyboard_commands_parse_their_inputs() {
-        assert!(matches!(
-            parse(&["keyboard"]).command,
-            Command::KeyboardState
-        ));
-        assert!(matches!(
-            parse(&["keyboard", "toggle"]).command,
-            Command::KeyboardToggle
-        ));
-        assert!(matches!(
-            parse(&["keyboard", "input", "left"]).command,
-            Command::KeyboardInput(input) if input == "left"
-        ));
-        assert!(matches!(
-            parse(&["keyboard", "input", "candidate_next"]).command,
-            Command::KeyboardInput(input) if input == "candidate_next"
-        ));
-        assert!(
-            Options::parse(["keyboard", "input", "bogus"].map(OsString::from)).is_err()
-        );
-        assert!(matches!(
-            parse(&["navigation"]).command,
-            Command::NavigationState
-        ));
-        assert!(matches!(
-            parse(&["navigation", "input", "select"]).command,
-            Command::NavigationInput(input) if input == "select"
-        ));
-        assert!(
-            Options::parse(["navigation", "input", "bogus"].map(OsString::from)).is_err()
-        );
+    fn keyboard_and_navigation_commands_parse_their_inputs() {
+        assert!(matches!(parse(&["keyboard"]).command, Command::KeyboardState));
+        assert!(matches!(parse(&["keyboard", "toggle"]).command, Command::KeyboardToggle));
+        assert!(matches!(parse(&["keyboard", "input", "left"]).command, Command::KeyboardInput(input) if input == "left"));
+        assert!(matches!(parse(&["keyboard", "input", "candidate_next"]).command, Command::KeyboardInput(input) if input == "candidate_next"));
+        assert!(Options::parse(["keyboard", "input", "bogus"].map(OsString::from)).is_err());
+        assert!(matches!(parse(&["navigation"]).command, Command::NavigationState));
+        assert!(matches!(parse(&["navigation", "input", "select"]).command, Command::NavigationInput(input) if input == "select"));
+        assert!(Options::parse(["navigation", "input", "bogus"].map(OsString::from)).is_err());
     }
 }

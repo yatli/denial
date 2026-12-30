@@ -134,40 +134,28 @@ all-output validation and rollback model.
 
 ## Software keyboard
 
-Show whether the shell's slide-in software keyboard is visible, toggle it
-without a focused text editor, or press keys on it like a gamepad:
-
 ```sh
 denialctl keyboard
 denialctl keyboard toggle
 denialctl keyboard input up|down|left|right|select|backspace|space|shift|enter|dismiss|candidate_prev|candidate_next
 ```
 
-`--json` prints the raw `{"visible":…,"height":…,"candidates":…,"candidate_index":…}`
-state or the empty result of a queued action. A toggle or input is queued to
-the shell; read the state after the shell has settled its panel. Inputs move
-the keyboard highlight (wrapping at the edges), select the highlighted key,
-act as the named special key, or move the candidate highlight in the strip;
-`space` commits the highlighted or first candidate while the strip has
-candidates.
+`--json` prints `{"visible":…,"height":…,"candidates":…,"candidate_index":…}` or
+the empty queued-action result. Toggle/input are queued; read state after the
+panel settles. Inputs move/select keys or candidates (wrapping; `space` commits
+the highlighted/first candidate while the strip has candidates).
 
 ## Shell navigation
-
-Show which mobile surface navigation inputs go to, or drive Home/app drawer
-and Recents like a gamepad:
 
 ```sh
 denialctl navigation
 denialctl navigation input up|down|left|right|select|back|kill
 ```
 
-`--json` prints `{"surface":"none"\|"home"\|"recents"}` or the empty result
-of a queued input. On Home, the D-pad moves a focus ring over apps and
-folders, `select` opens the focused app or folder, `back` closes a folder or
-the app drawer or returns to the first page, and `kill` does nothing. In
-Recents, `left`/`right` move the card highlight, `select` opens it, `back`
-closes Recents and `kill` closes the focused card. The software keyboard
-takes precedence while visible.
+`--json` prints `{"surface":"none"|"home"|"recents"}` or the queued result. Home:
+D-pad moves the focus ring, `select` opens, `back` closes folder/drawer or goes
+to page 0, `kill` no-op. Recents: `left`/`right` move highlight, `select` opens,
+`back` closes Recents, `kill` closes the focused card. OSK takes precedence.
 
 ## Color correction
 

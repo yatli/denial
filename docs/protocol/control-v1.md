@@ -329,112 +329,52 @@ settings document's `lockScreen` section; the desktop shell ignores it.
 
 ## Software keyboard
 
-A keyboard shortcut, a gamepad daemon, or another control client can show and
-hide the shell's slide-in software keyboard without a focused text editor:
-
 | Method | Parameters | Result or effect |
 | --- | --- | --- |
-| `shell.keyboard.toggle` | none | Toggle the shell software keyboard; showing it needs no focused editor, hiding it is a user dismissal |
-| `shell.keyboard.state` | none | `{"visible":bool,"height":uint,"candidates":bool,"candidate_index":int}`: whether the slide-in keyboard panel is shown (height nonzero), its last reported logical height, whether its candidate strip offers candidates, and the highlighted candidate index (`-1` when none is highlighted) |
-| `shell.keyboard.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"backspace"\|"space"\|"shift"\|"enter"\|"dismiss"\|"candidate_prev"\|"candidate_next"}` | Deliver one gamepad or keyboard input to the visible software keyboard |
+| `shell.keyboard.toggle` | none | Toggle the slide-in shell keyboard (no focused editor required) |
+| `shell.keyboard.state` | none | `{"visible":bool,"height":uint,"candidates":bool,"candidate_index":int}` |
+| `shell.keyboard.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"backspace"\|"space"\|"shift"\|"enter"\|"dismiss"\|"candidate_prev"\|"candidate_next"}` | Deliver one input to the visible keyboard |
 
-`shell.keyboard.toggle` and `shell.keyboard.input` queue a shell action; a
-successful response means the compositor queued it, not that the shell has
-rendered the result yet. The state is the panel height the shell reported
-through its keyboard-panel motion command, so it settles after the shell
-animates the panel.
-
-`up`, `down`, `left`, and `right` move the keyboard highlight between keys,
-wrapping from an edge to the opposite edge (leftmost to rightmost in the row,
-top to bottom in the column); `select` presses the highlighted key;
-`backspace`, `shift`, and `enter` act as those keys do; `dismiss` hides the
-keyboard.
-
-The candidate strip above the keys offers candidates: an input method's while
-it composes, otherwise the word suggestions. `candidate_prev` and
-`candidate_next` move the candidate highlight by one, wrapping around; with
-nothing highlighted the first candidate is the implicit current one. `space`
-commits the highlighted candidate, or the first candidate when none is
-highlighted, while the strip has candidates; otherwise it types a space. The
-strip reports its count and highlighted index, so the state returns
-`candidates: true` while it has any and `candidate_index` set to the
-highlighted index (`-1` when none is highlighted). Inputs sent while no
-keyboard is visible are ignored. `shell.keyboard.toggle` and
-`shell.keyboard.input` are rejected while the secure session is locked, like
-the other shell commands; `shell.keyboard.state` is a read and stays
-available. The state covers the slide-in panel, not the desktop input deck.
-`shell.keyboard.toggle` and `shell.keyboard.input` count as user activity and
-reset the idle and DPMS timers like a seat input event; `shell.keyboard.state`
-does not.
-
-```sh
-denialctl keyboard            # shown or hidden
-denialctl keyboard toggle
-denialctl keyboard input right
-denialctl keyboard input select
-```
+Toggle/input queue a shell action and count as user activity (state read does
+not; inputs ignored when hidden; toggle/input rejected while locked; state
+stays readable). Directions move the key highlight and wrap; `select` presses
+it; `backspace`/`shift`/`enter` act as keys; `dismiss` hides the panel.
+Candidates are the input method's while composing, else word suggestions;
+`candidate_prev`/`candidate_next` wrap the highlight, `space` commits the
+highlighted or first candidate while present else types a space. State covers
+the slide-in panel only.
 
 ## Shell navigation
 
-A gamepad daemon or keyboard shortcut can drive the mobile shell's Home/app
-drawer and Recents without pointer input:
-
 | Method | Parameters | Result or effect |
 | --- | --- | --- |
-| `shell.navigation.state` | none | `{"surface":"none"\|"home"\|"recents"}`: the surface a navigation input would go to; `home` includes the app drawer |
+| `shell.navigation.state` | none | `{"surface":"none"\|"home"\|"recents"}` (home includes app drawer) |
 | `shell.navigation.input` | `{"input":"up"\|"down"\|"left"\|"right"\|"select"\|"back"\|"kill"}` | Deliver one input to Home/app drawer or Recents |
 
-A successful input response means the compositor queued it. Inputs are
-ignored while the software keyboard is visible (the OSK takes precedence) and
-when neither Home nor Recents is active. On Home, up/down/left/right move the
-focus ring over the current page's apps and folders with wrap-around,
-`select` launches the focused app or opens a folder, `back` closes a folder or
-the app drawer, or returns to the first page, and `kill` does nothing. In
-Recents, `left`/`right` move the card highlight with wrap-around, `select`
-opens the focused card, `back` closes Recents, and `kill` closes the focused
-card's apps. Home and Recents inputs count as user activity and reset the idle
-and DPMS timers like a seat input event; the state read does not.
-
-```sh
-denialctl navigation                 # none, home or recents
-denialctl navigation input down
-denialctl navigation input select
-denialctl navigation input kill
-```
+Inputs are ignored while the OSK is visible or no navigation surface is active;
+they count as user activity (state read does not). Home: D-pad moves focus with
+wrap, `select` launches/opens folder, `back` closes folder/drawer or goes page 0,
+`kill` no-op. Recents: `left`/`right` wrap highlight, `select` opens, `back`
+closes Recents, `kill` closes the focused card's apps.
 
 ## Gamepad focus
-
-The gamepad service routes semantic events by the compositor's current focus.
-Two read-only methods expose that focus:
 
 | Method | Parameters | Result |
 | --- | --- | --- |
 | `gamepad.focus.get` | none | `{"locked":bool,"shell_surface":"none"\|"osk"\|"home"\|"recents","client":{"pid":int,"window_id":"<id>","app_id":"<desktop id>"\|null}\|null}` |
-| `gamepad.focus.subscribe` | none | streaming; first line is the normal `ok` response with the current snapshot in `result`, then one line per change |
+| `gamepad.focus.subscribe` | none | First line is normal `ok` with current snapshot; later lines are `{"version":1,"type":"gamepad.focus","focus":{...}}` |
 
-Each subscribe change line is
-`{"version":1,"type":"gamepad.focus","focus":{...}}` with the same snapshot
-shape. Changes are published when `locked`, `shell_surface` or the focused
-client changes; the connection stays open until the client disconnects or the
-compositor stops. Existing one-shot control requests are unchanged.
+Changes publish when `locked`, `shell_surface` or the focused client changes;
+connection stays open until client disconnect or compositor stop. Existing
+one-shot requests are unchanged. `locked` is secure-session lock; `shell_surface`
+prioritizes OSK over Home/Recents else `none`; `client` is the focused Wayland
+window (`pid`, surface id string, app_id/desktop id or null) only while surface
+is `none`. `app_id` is for per-app manual override lookup only.
 
-- `locked` is the secure-session lock state.
-- `shell_surface` has priority OSK (`shell_keyboard_state.visible` → `osk`) over
-  Home/Recents (`navigation_surface` → `home`/`recents`), else `none`. `home`
-  includes the app drawer.
-- `client` is the focused Wayland client window (`pid`, compositor surface id
-  as a string, and `app_id` — the window's app_id / desktop id, or `null` when
-  unavailable) only while `shell_surface` is `none`; it is `null` when no
-  client window is focused. `app_id` is stable for per-app manual override
-  lookup; it does not affect gamepad-aware routing.
-
-The shell's native gamepad bridge also consumes the service's semantic
-`app_drawer` and `control_center` event types, forwarding them as the
-`AppDrawer` and `ControlCenter` shell actions. Both are shell system actions:
-`app_drawer` toggles the mobile app drawer on settled Home (otherwise goes
-Home), and `control_center` toggles Control Center (quick settings) from any
-focused client and from any active shell navigation surface (Home, app drawer
-or Recents).
+The native gamepad bridge also consumes semantic `app_drawer`/`control_center`
+events, forwarding `AppDrawer`/`ControlCenter` shell actions. `app_drawer`
+toggles the mobile drawer on settled Home else goes Home; `control_center`
+toggles quick settings globally and from Home/Recents navigation surfaces.
 
 ## Audio and brightness
 

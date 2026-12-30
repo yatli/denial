@@ -222,101 +222,47 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   bool _dismissHomeOverlays({bool closeFolder = true}) {
     var dismissed = false;
-    if (closeFolder && folders.open.value != null) {
-      folders.close();
-      dismissed = true;
-    }
-    if (_editing || _pickerOpen) {
-      setState(() {
-        _editing = false;
-        _pickerOpen = false;
-      });
-      dismissed = true;
-    }
-    if (drag.active) {
-      drag.abandon();
-      dismissed = true;
-    }
-    if (resize.active) {
-      resize.exit();
-      dismissed = true;
-    }
+    if (closeFolder && folders.open.value != null) { folders.close(); dismissed = true; }
+    if (_editing || _pickerOpen) { setState(() { _editing = false; _pickerOpen = false; }); dismissed = true; }
+    if (drag.active) { drag.abandon(); dismissed = true; }
+    if (resize.active) { resize.exit(); dismissed = true; }
     if (dismissed) _scheduleWidgetSync();
     return dismissed;
   }
-
   void _toggleAppDrawerFromShortcut() {
-    if (!mounted || !widget.active || !widget.interactive) return;
-    if (!(grid?.drawer ?? false)) return;
-    // The shortcut dismisses an open folder, page editor, widget picker,
-    // drag or resize first so the drawer action never becomes a silent no-op.
+    if (!mounted || !widget.active || !widget.interactive || !(grid?.drawer ?? false)) return;
     _dismissHomeOverlays();
-    if (_drawer.value > 0) {
-      _animateDrawer(0);
-    } else {
-      ref.read(shellNavigationFocusProvider.notifier).setHomeFocus(null);
-      _animateDrawer(1);
-    }
+    if (_drawer.value > 0) { _animateDrawer(0); } else { ref.read(shellNavigationFocusProvider.notifier).setHomeFocus(null); _animateDrawer(1); }
   }
-
   void _returnToFirstPage() {
     final grid = this.grid;
     if (grid == null || grid.page == 0) return;
-    unawaited(
-      _pages.animateToPage(
-        0,
-        duration: Motion.scaled(const Duration(milliseconds: 320)),
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    unawaited(_pages.animateToPage(0, duration: Motion.scaled(const Duration(milliseconds: 320)), curve: Curves.easeOutCubic));
   }
-
   void _handleNavigationInput(DenialShellNavigationInput input) {
     if (!mounted || !widget.active || !widget.interactive) return;
     final grid = this.grid;
     if (input == DenialShellNavigationInput.back) {
       if (_drawer.value > 0.001) return;
-      if (folders.open.value != null) {
-        folders.close();
-        return;
-      }
-      final action = homeBackAction(
-        editing: _editing,
-        pickerOpen: _pickerOpen,
-        dragActive: drag.active,
-        resizeActive: resize.active,
-        onFirstPage: (grid?.page ?? 0) == 0,
-      );
-      if (action == HomeBackAction.dismissOverlay) {
-        _dismissHomeOverlays(closeFolder: false);
-        return;
-      }
+      if (folders.open.value != null) { folders.close(); return; }
+      final action = homeBackAction(editing: _editing, pickerOpen: _pickerOpen, dragActive: drag.active, resizeActive: resize.active, onFirstPage: (grid?.page ?? 0) == 0);
+      if (action == HomeBackAction.dismissOverlay) { _dismissHomeOverlays(closeFolder: false); return; }
       if (action == HomeBackAction.firstPage) _returnToFirstPage();
       return;
     }
-    if (_editing || _pickerOpen || drag.active || resize.active) return;
-    if (_drawer.value > 0.001) return;
-    if (folders.open.value != null) return;
+    if (_editing || _pickerOpen || drag.active || resize.active || _drawer.value > 0.001 || folders.open.value != null) return;
     final geometry = _geometry;
     if (grid == null || geometry == null) return;
     final items = <({int index, HomeGridItem item, OskFocusRect rect})>[];
     for (var index = 0; index < grid.slots.length; index++) {
       final item = grid.slots[index];
-      if (item == null || !(item.isApp || item.isFolder)) continue;
-      if (!geometry.shows(index, grid.page)) continue;
+      if (item == null || !(item.isApp || item.isFolder) || !geometry.shows(index, grid.page)) continue;
       final rect = geometry.itemRect(index, item);
-      items.add((
-        index: index,
-        item: item,
-        rect: OskFocusRect(rect.left, rect.top, rect.width, rect.height),
-      ));
+      items.add((index: index, item: item, rect: OskFocusRect(rect.left, rect.top, rect.width, rect.height)));
     }
     if (items.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
-    var current = items.indexWhere(
-      (entry) =>
-          entry.item.id == ref.read(shellNavigationFocusProvider).homeFocusId,
-    );
+    var current = items.indexWhere((e) => e.item.id == ref.read(shellNavigationFocusProvider).homeFocusId);
     if (current < 0) {
       focus.setHomeFocus(items.first.item.id);
       if (input != DenialShellNavigationInput.select) return;
@@ -333,24 +279,12 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
           DenialShellNavigationInput.left => OskFocusDirection.left,
           _ => OskFocusDirection.right,
         };
-        final next = oskFocusNeighbour(
-          rects: [for (final entry in items) entry.rect],
-          from: current,
-          direction: direction,
-        );
+        final next = oskFocusNeighbour(rects: [for (final e in items) e.rect], from: current, direction: direction);
         if (next != null) focus.setHomeFocus(items[next].item.id);
       case DenialShellNavigationInput.select:
         final entry = items[current];
-        final rect = geometry.itemRect(entry.index, entry.item);
-        final iconRect = HomeTileMetrics.iconRectIn(
-          gridToGlobal(rect),
-          ref.read(homeIconSizeProvider),
-        );
-        if (entry.item.isFolder) {
-          openFolder(entry.item, iconRect);
-        } else {
-          launch(entry.item, iconRect);
-        }
+        final iconRect = HomeTileMetrics.iconRectIn(gridToGlobal(geometry.itemRect(entry.index, entry.item)), ref.read(homeIconSizeProvider));
+        if (entry.item.isFolder) { openFolder(entry.item, iconRect); } else { launch(entry.item, iconRect); }
       case DenialShellNavigationInput.back:
       case DenialShellNavigationInput.kill:
         break;

@@ -139,55 +139,19 @@ final class BridgeEventsClient {
           wire.ShellActionKind.ControlCenter =>
             DenialShellAction.controlCenter,
         };
-        final keyboardInput =
-            payload.action == wire.ShellActionKind.KeyboardInput
-            ? switch (payload.keyboardInput) {
-                wire.KeyboardInputKind.Up => DenialShellKeyboardInput.up,
-                wire.KeyboardInputKind.Down => DenialShellKeyboardInput.down,
-                wire.KeyboardInputKind.Left => DenialShellKeyboardInput.left,
-                wire.KeyboardInputKind.Right => DenialShellKeyboardInput.right,
-                wire.KeyboardInputKind.Select =>
-                  DenialShellKeyboardInput.select,
-                wire.KeyboardInputKind.Backspace =>
-                  DenialShellKeyboardInput.backspace,
-                wire.KeyboardInputKind.Space => DenialShellKeyboardInput.space,
-                wire.KeyboardInputKind.Shift => DenialShellKeyboardInput.shift,
-                wire.KeyboardInputKind.Enter => DenialShellKeyboardInput.enter,
-                wire.KeyboardInputKind.Dismiss =>
-                  DenialShellKeyboardInput.dismiss,
-                wire.KeyboardInputKind.CandidatePrev =>
-                  DenialShellKeyboardInput.candidatePrev,
-                wire.KeyboardInputKind.CandidateNext =>
-                  DenialShellKeyboardInput.candidateNext,
-              }
+        String lowerFirst(String value) => value[0].toLowerCase() + value.substring(1);
+        final keyboardInput = payload.action == wire.ShellActionKind.KeyboardInput
+            ? DenialShellKeyboardInput.values.byName(lowerFirst(payload.keyboardInput.name))
             : null;
-        final keyboardFallback =
-            payload.action == wire.ShellActionKind.KeyboardInput
+        final keyboardFallback = payload.action == wire.ShellActionKind.KeyboardInput
             ? switch (payload.keyboardFallback) {
                 wire.KeyboardFallbackKind.None => null,
-                wire.KeyboardFallbackKind.Shift =>
-                  DenialShellKeyboardFallback.shift,
-                wire.KeyboardFallbackKind.Space =>
-                  DenialShellKeyboardFallback.space,
+                wire.KeyboardFallbackKind.Shift => DenialShellKeyboardFallback.shift,
+                wire.KeyboardFallbackKind.Space => DenialShellKeyboardFallback.space,
               }
             : null;
-        final navigationInput =
-            payload.action == wire.ShellActionKind.NavigationInput
-            ? switch (payload.navigationInput) {
-                wire.NavigationInputKind.Up => DenialShellNavigationInput.up,
-                wire.NavigationInputKind.Down =>
-                  DenialShellNavigationInput.down,
-                wire.NavigationInputKind.Left =>
-                  DenialShellNavigationInput.left,
-                wire.NavigationInputKind.Right =>
-                  DenialShellNavigationInput.right,
-                wire.NavigationInputKind.Select =>
-                  DenialShellNavigationInput.select,
-                wire.NavigationInputKind.Back =>
-                  DenialShellNavigationInput.back,
-                wire.NavigationInputKind.Kill =>
-                  DenialShellNavigationInput.kill,
-              }
+        final navigationInput = payload.action == wire.ShellActionKind.NavigationInput
+            ? DenialShellNavigationInput.values.byName(lowerFirst(payload.navigationInput.name))
             : null;
         if (!_shellActions.isClosed) {
           _shellActions.add(

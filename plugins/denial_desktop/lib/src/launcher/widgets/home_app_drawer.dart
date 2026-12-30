@@ -214,14 +214,10 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   void _ensureDrawerFocus() {
     if (!mounted) return;
     var apps = _visibleApps;
-    if (apps.isEmpty) {
-      apps = _foundFor(_appsFor(context));
-      _visibleApps = apps;
-    }
+    if (apps.isEmpty) { apps = _foundFor(_appsFor(context)); _visibleApps = apps; }
     if (apps.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
-    final current = ref.read(shellNavigationFocusProvider).drawerFocusId;
-    if (apps.any((app) => app.id == current)) return;
+    if (apps.any((app) => app.id == ref.read(shellNavigationFocusProvider).drawerFocusId)) return;
     focus.setDrawerFocus(apps.first.id);
   }
 
@@ -263,12 +259,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   }
 
   /// The search key opens the first app found.
-  void _launchAtTile(HomeGridItem app, Rect tile) {
-    _launch(
-      app,
-      HomeTileMetrics.iconRectIn(tile, ref.read(homeIconSizeProvider)),
-    );
-  }
+  void _launchAtTile(HomeGridItem app, Rect tile) => _launch(app, HomeTileMetrics.iconRectIn(tile, ref.read(homeIconSizeProvider)));
 
   void _openFirst() {
     final first = _found?.firstOrNull;
@@ -308,17 +299,11 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   void _handleNavigationInput(DenialShellNavigationInput input) {
     if (!mounted || _offstage || widget.openness.value <= 0.001) return;
     final shellState = ref.read(referenceShellProvider);
-    if (shellState.lockLayerVisible ||
-        shellState.quickSettingsEngaged ||
-        shellState.edgePanelEngaged) {
-      return;
-    }
+    if (shellState.lockLayerVisible || shellState.quickSettingsEngaged || shellState.edgePanelEngaged) return;
     final apps = _visibleApps;
     if (apps.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
-    var index = apps.indexWhere(
-      (app) => app.id == ref.read(shellNavigationFocusProvider).drawerFocusId,
-    );
+    var index = apps.indexWhere((app) => app.id == ref.read(shellNavigationFocusProvider).drawerFocusId);
     if (index < 0) {
       focus.setDrawerFocus(apps.first.id);
       if (input != DenialShellNavigationInput.select) return;
@@ -330,31 +315,16 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
       case DenialShellNavigationInput.left:
       case DenialShellNavigationInput.right:
         final next = gridNavigationStep(
-          current: index,
-          length: apps.length,
-          columns: widget.columns,
-          dx: input == DenialShellNavigationInput.left
-              ? -1
-              : input == DenialShellNavigationInput.right
-              ? 1
-              : 0,
-          dy: input == DenialShellNavigationInput.up
-              ? -1
-              : input == DenialShellNavigationInput.down
-              ? 1
-              : 0,
+          current: index, length: apps.length, columns: widget.columns,
+          dx: input == DenialShellNavigationInput.left ? -1 : input == DenialShellNavigationInput.right ? 1 : 0,
+          dy: input == DenialShellNavigationInput.up ? -1 : input == DenialShellNavigationInput.down ? 1 : 0,
         );
         focus.setDrawerFocus(apps[next].id);
         _revealTile(next);
       case DenialShellNavigationInput.select:
-        final metrics = _metrics;
-        final box = context.findRenderObject();
+        final metrics = _metrics, box = context.findRenderObject();
         if (metrics == null || box is! RenderBox || !box.hasSize) return;
-        final scroll = _scroll.hasClients ? _scroll.offset : 0.0;
-        final tile = metrics
-            .tileAt(index)
-            .translate(0, -scroll)
-            .shift(box.localToGlobal(_translation.value));
+        final tile = metrics.tileAt(index).translate(0, -(_scroll.hasClients ? _scroll.offset : 0.0)).shift(box.localToGlobal(_translation.value));
         _launchAtTile(apps[index], tile);
       case DenialShellNavigationInput.back:
         widget.onClose?.call();
@@ -362,24 +332,14 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
         break;
     }
   }
-
   void _revealTile(int index) {
-    final metrics = _metrics;
+    final metrics = _metrics, position = _scroll.position;
     if (metrics == null || !_scroll.hasClients) return;
-    final tile = metrics.tileAt(index);
-    final position = _scroll.position;
-    final viewport = position.viewportDimension;
+    final tile = metrics.tileAt(index), viewport = position.viewportDimension;
     if (tile.top < position.pixels) {
-      _scroll.jumpTo(
-        tile.top.clamp(position.minScrollExtent, position.maxScrollExtent),
-      );
+      _scroll.jumpTo(tile.top.clamp(position.minScrollExtent, position.maxScrollExtent));
     } else if (tile.bottom > position.pixels + viewport) {
-      _scroll.jumpTo(
-        (tile.bottom - viewport).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        ),
-      );
+      _scroll.jumpTo((tile.bottom - viewport).clamp(position.minScrollExtent, position.maxScrollExtent));
     }
   }
 

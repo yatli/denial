@@ -1671,47 +1671,23 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
   }
 
   _PlacedKey? _keyboardFocusedKey() {
-    final focus = _keyboardFocus;
-    final geometry = _geometry;
+    final focus = _keyboardFocus, geometry = _geometry;
     if (focus == null || geometry == null) return null;
     for (final key in geometry.keys) {
       if (key.spec == focus) return key;
     }
     return null;
   }
-
+  _PlacedKey _nearestKeyboardKey(_OskGeometry geometry, Offset point) =>
+      geometry.keys.reduce((a, b) =>
+          (a.rect.center - point).distanceSquared <= (b.rect.center - point).distanceSquared ? a : b);
   _PlacedKey _defaultKeyboardFocus(_OskGeometry geometry) {
     for (final key in geometry.keys) {
       if (key.spec.control == _OskControl.space) return key;
     }
-    return _nearestKeyboardKey(
-      geometry,
-      Offset(geometry.size.width / 2, geometry.size.height * 0.75),
-    );
+    return _nearestKeyboardKey(geometry, Offset(geometry.size.width / 2, geometry.size.height * 0.75));
   }
-
-  _PlacedKey _nearestKeyboardKey(_OskGeometry geometry, Offset point) {
-    var best = geometry.keys.first;
-    var bestDistance = double.infinity;
-    for (final key in geometry.keys) {
-      final distance = (key.rect.center - point).distanceSquared;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = key;
-      }
-    }
-    return best;
-  }
-
-  /// The key focus moves to in [direction] from [from], staying on the key's
-  /// row or column and wrapping to that line's opposite end; see
-  /// [oskFocusNeighbour].
-  _PlacedKey? _keyboardNeighbour(
-    _OskGeometry geometry,
-    _PlacedKey from,
-    DenialShellKeyboardInput direction, {
-    double? anchorX,
-  }) {
+  _PlacedKey? _keyboardNeighbour(_OskGeometry geometry, _PlacedKey from, DenialShellKeyboardInput direction, {double? anchorX}) {
     final focus = switch (direction) {
       DenialShellKeyboardInput.up => OskFocusDirection.up,
       DenialShellKeyboardInput.down => OskFocusDirection.down,
@@ -1719,26 +1695,16 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       DenialShellKeyboardInput.right => OskFocusDirection.right,
       _ => null,
     };
-    if (focus == null) return null;
     final fromIndex = geometry.keys.indexOf(from);
-    if (fromIndex < 0) return null;
+    if (focus == null || fromIndex < 0) return null;
     final next = oskFocusNeighbour(
-      rects: [
-        for (final key in geometry.keys)
-          OskFocusRect(
-            key.rect.left,
-            key.rect.top,
-            key.rect.width,
-            key.rect.height,
-          ),
-      ],
+      rects: [for (final key in geometry.keys) OskFocusRect(key.rect.left, key.rect.top, key.rect.width, key.rect.height)],
       from: fromIndex,
       direction: focus,
       anchorX: anchorX,
     );
     return next == null ? null : geometry.keys[next];
   }
-
   void _focusKeyboardKey(_PlacedKey? key, {double? verticalAnchorX}) {
     if (key == null) return;
     setState(() {
@@ -1747,9 +1713,6 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       _verticalAnchorX = verticalAnchorX;
     });
   }
-
-  /// Keeps the highlight on a key when the layer or layout changed under it:
-  /// it moves to the key nearest where the old one stood.
   void _reconcileKeyboardFocus(_OskGeometry geometry) {
     final focus = _keyboardFocus;
     if (focus == null || geometry.keys.isEmpty) return;
@@ -1757,14 +1720,11 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       if (key.spec == focus) return;
     }
     final anchor = _keyboardFocusCenter;
-    final nearest = anchor == null
-        ? _defaultKeyboardFocus(geometry)
-        : _nearestKeyboardKey(geometry, anchor);
+    final nearest = anchor == null ? _defaultKeyboardFocus(geometry) : _nearestKeyboardKey(geometry, anchor);
     _keyboardFocus = nearest.spec;
     _keyboardFocusCenter = nearest.rect.center;
     _verticalAnchorX = nearest.rect.center.dx;
   }
-
   void _moveKeyboardFocus(DenialShellKeyboardInput direction) {
     final geometry = _geometry;
     if (geometry == null || geometry.keys.isEmpty) return;
@@ -1775,26 +1735,13 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       widget.onKeyDown?.call();
       return;
     }
-    final vertical =
-        direction == DenialShellKeyboardInput.up ||
-        direction == DenialShellKeyboardInput.down;
-    final laneX = vertical
-        ? (_verticalAnchorX ?? current.rect.center.dx)
-        : current.rect.center.dx;
-    final next = _keyboardNeighbour(
-      geometry,
-      current,
-      direction,
-      anchorX: vertical ? laneX : null,
-    );
+    final vertical = direction == DenialShellKeyboardInput.up || direction == DenialShellKeyboardInput.down;
+    final laneX = vertical ? (_verticalAnchorX ?? current.rect.center.dx) : current.rect.center.dx;
+    final next = _keyboardNeighbour(geometry, current, direction, anchorX: vertical ? laneX : null);
     if (next == null) return;
-    _focusKeyboardKey(
-      next,
-      verticalAnchorX: vertical ? laneX : next.rect.center.dx,
-    );
+    _focusKeyboardKey(next, verticalAnchorX: vertical ? laneX : next.rect.center.dx);
     widget.onKeyDown?.call();
   }
-
   void _activateKeyboardKey() {
     final key = _keyboardFocusedKey();
     if (key == null) {
@@ -1812,22 +1759,14 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _commit(spec);
     _pressed.lift(spec, heldFor: Duration.zero);
   }
-
-  /// The candidates the strip currently shows: an input method's while it
-  /// composes, otherwise the word suggestions.
   List<String> get _activeCandidates {
     final panel = _candidates.value;
-    if (panel.composing && panel.candidates.isNotEmpty) return panel.candidates;
-    return _strip.value.words;
+    return panel.composing && panel.candidates.isNotEmpty ? panel.candidates : _strip.value.words;
   }
-
   bool get _imeCandidatesActive {
     final panel = _candidates.value;
     return panel.composing && panel.candidates.isNotEmpty;
   }
-
-  /// The candidate strip's contents changed: forget a highlight that no
-  /// longer matches and tell the compositor what the strip now offers.
   void _candidateSourceChanged() {
     final words = _activeCandidates;
     if (!listEquals(words, _candidateWords)) {
@@ -1839,65 +1778,45 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     }
     _reportCandidates();
   }
-
   void _reportCandidates() {
     final count = _visible ? _activeCandidates.length : 0;
-    var index = _candidateFocus;
-    if (count == 0 || index < 0 || index >= count) index = -1;
-    if (count == _reportedCandidateCount && index == _reportedCandidateIndex) {
-      return;
-    }
+    final index = _candidateFocus >= 0 && _candidateFocus < count ? _candidateFocus : -1;
+    if (count == _reportedCandidateCount && index == _reportedCandidateIndex) return;
     _reportedCandidateCount = count;
     _reportedCandidateIndex = index;
     widget.onCandidatesChanged?.call(count, index);
   }
-
-  /// Moves the candidate highlight by [step], wrapping around the strip. With
-  /// nothing highlighted the first candidate is the implicit current one.
   void _moveCandidateFocus(int step) {
     if (!_visible) return;
-    final candidates = _activeCandidates;
-    if (candidates.isEmpty) return;
-    final current = _candidateFocus >= 0 && _candidateFocus < candidates.length
-        ? _candidateFocus
-        : 0;
-    final next = (current + step + candidates.length) % candidates.length;
+    final count = _activeCandidates.length;
+    if (count == 0) return;
+    final current = _candidateFocus >= 0 && _candidateFocus < count ? _candidateFocus : 0;
     widget.onKeyDown?.call();
-    setState(() => _candidateFocus = next);
+    setState(() => _candidateFocus = (current + step + count) % count);
     _reportCandidates();
   }
-
   void _resetCandidateFocus() {
     if (_candidateFocus < 0) return;
     setState(() => _candidateFocus = -1);
     _reportCandidates();
   }
-
-  /// Commits the highlighted candidate, or the first one when none is
-  /// highlighted: an input method's candidate, or a suggested word.
   void _commitCandidate() {
     final candidates = _activeCandidates;
     if (candidates.isEmpty) return;
-    final focus = _candidateFocus;
-    final index = focus >= 0 && focus < candidates.length ? focus : 0;
+    final index = _candidateFocus >= 0 && _candidateFocus < candidates.length ? _candidateFocus : 0;
     if (_imeCandidatesActive) {
       _resetCandidateFocus();
       widget.onCandidate?.call(index);
       return;
     }
-    final word = candidates[index];
-    final swiped = _swiped;
+    final word = candidates[index], swiped = _swiped;
     _resetCandidateFocus();
     if (swiped != null && word == swiped.word) {
-      // A swiped word is already in the editor: space ends it.
       _sendTyped(const ShellOskKeyIntent.space(), ' ');
       return;
     }
     _pickSuggestion(word, haptic: false);
   }
-
-  /// Space: commits the highlighted or first candidate while the strip has
-  /// candidates, otherwise types a space.
   void _handleSpaceControl() {
     if (_activeCandidates.isNotEmpty) {
       _commitCandidate();
@@ -1905,7 +1824,6 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     }
     _sendTyped(const ShellOskKeyIntent.space(), ' ');
   }
-
   void _handleOskInput(ShellOskInput event) {
     if (!_visible) return;
     final input = event.input;
@@ -1926,9 +1844,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       case DenialShellKeyboardInput.candidatePrev:
       case DenialShellKeyboardInput.candidateNext:
         if (_activeCandidates.isNotEmpty) {
-          _moveCandidateFocus(
-            input == DenialShellKeyboardInput.candidatePrev ? -1 : 1,
-          );
+          _moveCandidateFocus(input == DenialShellKeyboardInput.candidatePrev ? -1 : 1);
         } else {
           switch (event.fallback) {
             case DenialShellKeyboardFallback.shift:
@@ -3819,29 +3735,16 @@ class _SwipeTrailPainter extends CustomPainter {
 /// right end the key that shows and hides the shortcut row, lit while it
 /// shows; none where [shortcuts] is null.
 class _OskHighlightPill extends StatelessWidget {
-  const _OskHighlightPill({
-    required this.focused,
-    required this.accent,
-    required this.child,
-  });
-
+  const _OskHighlightPill({required this.focused, required this.accent, required this.child});
   final bool focused;
   final Color accent;
   final Widget child;
-
   @override
-  Widget build(BuildContext context) {
-    if (!focused) return child;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accent, width: 2),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => !focused ? child : Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10), border: Border.all(color: accent, width: 2)),
+    child: child,
+  );
 }
 
 class _SuggestionStrip extends StatelessWidget {
@@ -4102,46 +4005,24 @@ class _CandidateStrip extends StatefulWidget {
 class _CandidateStripState extends State<_CandidateStrip> {
   final _scroll = ScrollController();
   final _keys = <int, GlobalKey>{};
-
   @override
-  void initState() {
-    super.initState();
-    _scheduleEnsureVisible();
-  }
-
+  void initState() { super.initState(); _schedule(); }
   @override
   void didUpdateWidget(covariant _CandidateStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.highlighted != widget.highlighted ||
-        oldWidget.panel.candidates != widget.panel.candidates ||
-        oldWidget.panel.preedit != widget.panel.preedit) {
-      _scheduleEnsureVisible(
-        reset: oldWidget.panel.preedit != widget.panel.preedit,
-      );
+    if (oldWidget.highlighted != widget.highlighted || oldWidget.panel.candidates != widget.panel.candidates || oldWidget.panel.preedit != widget.panel.preedit) {
+      _schedule(reset: oldWidget.panel.preedit != widget.panel.preedit);
     }
   }
-
   @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _scheduleEnsureVisible({bool reset = false}) {
+  void dispose() { _scroll.dispose(); super.dispose(); }
+  void _schedule({bool reset = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (reset && _scroll.hasClients) _scroll.jumpTo(0);
       final index = widget.highlighted;
-      if (index < 0) return;
-      final context = _keys[index]?.currentContext;
-      if (context != null) {
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.5,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOutCubic,
-        );
-      }
+      final ctx = index < 0 ? null : _keys[index]?.currentContext;
+      if (ctx != null) Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 120), curve: Curves.easeOutCubic);
     });
   }
 
