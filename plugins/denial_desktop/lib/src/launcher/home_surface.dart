@@ -222,7 +222,18 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   void _toggleAppDrawerFromShortcut() {
     if (!mounted || !widget.active || !widget.interactive) return;
-    if (!_drawerAllowed) return;
+    if (!(grid?.drawer ?? false)) return;
+    // The shortcut dismisses an open folder, page editor, widget picker,
+    // drag or resize first so the drawer action never becomes a silent no-op.
+    if (folders.open.value != null) folders.close();
+    if (_editing || _pickerOpen) {
+      setState(() {
+        _editing = false;
+        _pickerOpen = false;
+      });
+    }
+    if (drag.active) drag.abandon();
+    if (resize.active) resize.exit();
     if (_drawer.value > 0) {
       _animateDrawer(0);
     } else {
@@ -233,6 +244,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   void _handleNavigationInput(DenialShellNavigationInput input) {
     if (!mounted || !widget.active || !widget.interactive) return;
+    if (_editing || _pickerOpen || drag.active || resize.active) return;
     if (_drawer.value > 0.001) return;
     if (folders.open.value != null) {
       if (input == DenialShellNavigationInput.back) folders.close();

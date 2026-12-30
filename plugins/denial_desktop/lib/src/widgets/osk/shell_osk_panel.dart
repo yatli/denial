@@ -533,6 +533,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _listenCandidates();
     _strip.addListener(_candidateSourceChanged);
     _candidates.addListener(_candidateSourceChanged);
+    _candidateSourceChanged();
   }
 
   void _listenCandidates() {
@@ -624,7 +625,10 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final visible = TickerMode.valuesOf(context).enabled;
-    if (visible == _visible) return;
+    if (visible == _visible) {
+      _reportCandidates();
+      return;
+    }
     _visible = visible;
     // The mobile sheet is retained while hidden: each showing starts fresh.
     _releaseAll();
@@ -4053,7 +4057,7 @@ class _ClipboardPasteChipState extends State<_ClipboardPasteChip> {
 
 /// An input method's candidates after the text they come from, scrolled
 /// sideways, with arrows for its pages. A candidate types when tapped.
-class _CandidateStrip extends StatelessWidget {
+class _CandidateStrip extends StatefulWidget {
   const _CandidateStrip({
     required this.panel,
     required this.onSelected,
@@ -4075,27 +4079,78 @@ class _CandidateStrip extends StatelessWidget {
   final bool narrow;
 
   @override
+  State<_CandidateStrip> createState() => _CandidateStripState();
+}
+
+class _CandidateStripState extends State<_CandidateStrip> {
+  final _scroll = ScrollController();
+  final _keys = <int, GlobalKey>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleEnsureVisible();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CandidateStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.highlighted != widget.highlighted ||
+        oldWidget.panel.candidates != widget.panel.candidates ||
+        oldWidget.panel.preedit != widget.panel.preedit) {
+      _scheduleEnsureVisible(
+        reset: oldWidget.panel.preedit != widget.panel.preedit,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scheduleEnsureVisible({bool reset = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (reset && _scroll.hasClients) _scroll.jumpTo(0);
+      final index = widget.highlighted;
+      if (index < 0) return;
+      final context = _keys[index]?.currentContext;
+      if (context != null) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.shellColors;
-    final candidates = panel.candidates;
-    final shortcuts = this.shortcuts;
+    final candidates = widget.panel.candidates;
+    final shortcuts = widget.shortcuts;
     Widget arrow(IconData icon, bool forward) => GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => onPage(forward),
+      onTap: () => widget.onPage(forward),
       child: SizedBox(
-        width: narrow ? 32 : 44,
+        width: widget.narrow ? 32 : 44,
         child: Icon(icon, size: 26, color: colors.textSecondary),
       ),
     );
+    final accent = context.shellTheme.accentPalette.primary;
     return Row(
       children: [
-        if (panel.preedit.isNotEmpty)
+        if (widget.panel.preedit.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(left: 10, right: 6),
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: narrow ? 64 : 140),
+              constraints: BoxConstraints(maxWidth: widget.narrow ? 64 : 140),
               child: Text(
-                panel.preedit,
+                widget.panel.preedit,
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.fade,
@@ -4107,61 +4162,72 @@ class _CandidateStrip extends StatelessWidget {
               ),
             ),
           ),
-        if (panel.previous) arrow(Icons.keyboard_arrow_left_rounded, false),
+        if (widget.panel.previous)
+          arrow(Icons.keyboard_arrow_left_rounded, false),
         Expanded(
-          child: ListView.builder(
-            // A new word starts at its first candidate.
-            key: ValueKey(panel.preedit),
+          child: SingleChildScrollView(
+            controller: _scroll,
             scrollDirection: Axis.horizontal,
-            itemCount: candidates.length,
-            itemBuilder: (context, index) {
-              final focused = index == highlighted;
-              final accent = context.shellTheme.accentPalette.primary;
-              final label = Text(
-                candidates[index],
-                maxLines: 1,
-                softWrap: false,
-                style: ShellText.cardTitle.copyWith(
-                  color: focused ? accent : colors.panelText,
-                  fontSize: 22,
-                  fontWeight: focused || index == panel.cursor
-                      ? FontWeight.w600
-                      : FontWeight.w400,
-                  height: 1,
-                ),
-              );
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(index),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    child: focused
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
+            child: Row(
+              children: [
+                for (var index = 0; index < candidates.length; index++)
+                  KeyedSubtree(
+                    key: _keys.putIfAbsent(index, GlobalKey.new),
+                    child: Builder(
+                      builder: (context) {
+                        final focused = index == widget.highlighted;
+                        final label = Text(
+                          candidates[index],
+                          maxLines: 1,
+                          softWrap: false,
+                          style: ShellText.cardTitle.copyWith(
+                            color: focused ? accent : colors.panelText,
+                            fontSize: 22,
+                            fontWeight: focused || index == widget.panel.cursor
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            height: 1,
+                          ),
+                        );
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => widget.onSelected(index),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Center(
+                              child: focused
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: accent,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: label,
+                                    )
+                                  : label,
                             ),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: accent, width: 2),
-                            ),
-                            child: label,
-                          )
-                        : label,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
-              );
-            },
+              ],
+            ),
           ),
         ),
-        if (panel.next) arrow(Icons.keyboard_arrow_right_rounded, true),
+        if (widget.panel.next) arrow(Icons.keyboard_arrow_right_rounded, true),
         if (shortcuts != null)
           _ShortcutsToggle(
             width: _SuggestionStrip._toggleWidth,
             shown: shortcuts,
-            onTap: onShortcuts,
+            onTap: widget.onShortcuts,
           ),
       ],
     );

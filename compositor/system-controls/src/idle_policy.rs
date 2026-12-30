@@ -640,6 +640,9 @@ pub struct IdlePolicy {
     /// A key or pointer button is held down: idle timeouts must not fire until
     /// it is released or its device goes away.
     input_held: bool,
+    /// At least one of the current holds represents user activity; only then
+    /// does releasing the last hold restart the idle interval.
+    input_held_activity: bool,
     /// An app holds automatic sleep off; the screen still turns off and
     /// locks on time.
     suspend_inhibited: bool,
@@ -677,6 +680,7 @@ impl Default for IdlePolicy {
             last_activity: Instant::now(),
             inhibited: false,
             input_held: false,
+            input_held_activity: false,
             suspend_inhibited: false,
             suspend_freed_at: None,
             lock_triggered: false,
@@ -983,15 +987,21 @@ impl IdlePolicy {
         }
     }
 
-    /// Marks any key or pointer button held down. While held, idle lock, DPMS
-    /// and suspend deadlines do not fire; releasing the last one restarts the
-    /// normal idle interval from now.
-    pub fn set_input_held(&mut self, held: bool, now: Instant) {
-        if self.input_held == held {
+    /// Marks any key, pointer button or touch held down. While held, idle
+    /// lock, DPMS and suspend deadlines do not fire; releasing the last hold
+    /// restarts the normal idle interval only when the hold was user activity
+    /// (a volume key on a dark phone is not).
+    pub fn set_input_held(&mut self, held: bool, activity: bool, now: Instant) {
+        if held {
+            self.input_held = true;
+            self.input_held_activity |= activity;
             return;
         }
-        self.input_held = held;
-        if !held {
+        if !self.input_held {
+            return;
+        }
+        self.input_held = false;
+        if std::mem::take(&mut self.input_held_activity) {
             self.reset_idle_interval(now);
             self.note_used();
             if let Some(phone) = self.phone.as_mut() {

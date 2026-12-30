@@ -185,6 +185,22 @@ pub(super) enum GamepadShellSurface {
     Recents,
 }
 
+impl GamepadShellSurface {
+    pub(super) fn for_focus(
+        keyboard_visible: bool,
+        navigation: crate::wire::ShellNavigationSurface,
+    ) -> Self {
+        if keyboard_visible {
+            return Self::Osk;
+        }
+        match navigation {
+            crate::wire::ShellNavigationSurface::None => Self::None,
+            crate::wire::ShellNavigationSurface::Home => Self::Home,
+            crate::wire::ShellNavigationSurface::Recents => Self::Recents,
+        }
+    }
+}
+
 /// The focused Wayland client window while no gamepad-relevant shell surface
 /// is active.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -203,52 +219,52 @@ pub(super) struct GamepadFocusSnapshot {
     pub(super) client: Option<GamepadFocusClient>,
 }
 
-/// The shared gamepad focus snapshot, and a wake pipe per streaming subscriber.
+/// A published snapshot and a wake pipe per streaming subscriber.
 #[derive(Clone)]
-struct GamepadFocusPublisher {
-    state: Arc<Mutex<GamepadFocusState>>,
+struct Published<T> {
+    state: Arc<Mutex<PublishedState<T>>>,
 }
 
-struct GamepadFocusState {
-    snapshot: GamepadFocusSnapshot,
+struct PublishedState<T> {
+    snapshot: T,
     subscribers: Vec<UnixStream>,
 }
 
-impl GamepadFocusPublisher {
-    fn new() -> Self {
+impl<T: Clone> Published<T> {
+    fn new(snapshot: T) -> Self {
         Self {
-            state: Arc::new(Mutex::new(GamepadFocusState {
-                snapshot: GamepadFocusSnapshot::default(),
+            state: Arc::new(Mutex::new(PublishedState {
+                snapshot,
                 subscribers: Vec::new(),
             })),
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, GamepadFocusState> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, PublishedState<T>> {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn snapshot(&self) -> GamepadFocusSnapshot {
+    fn snapshot(&self) -> T {
         self.lock().snapshot.clone()
     }
 
-    /// A pipe that turns readable after each focus publication and at
-    /// shutdown. It closes the subscription when dropped.
     fn subscribe(&self) -> io::Result<UnixStream> {
         let (sender, receiver) = UnixStream::pair()?;
         sender.set_nonblocking(true)?;
         receiver.set_nonblocking(true)?;
         let mut state = self.lock();
+        // A spare wake costs the others one snapshot check, and drops pipes
+        // of subscribers that left since the last publication.
         wake_subscribers(&mut state.subscribers);
         state.subscribers.push(sender);
         Ok(receiver)
     }
 
-    fn publish(&self, snapshot: GamepadFocusSnapshot) -> bool {
+    fn update(&self, snapshot: T, changed: impl FnOnce(&T, &T) -> bool) -> bool {
         let mut state = self.lock();
-        if state.snapshot == snapshot {
+        if !changed(&state.snapshot, &snapshot) {
             return false;
         }
         state.snapshot = snapshot;
@@ -261,69 +277,9 @@ impl GamepadFocusPublisher {
     }
 }
 
-/// The shared settings document, and a wake pipe per streaming subscriber.
-#[derive(Clone)]
-struct SettingsDocumentPublisher {
-    state: Arc<Mutex<SettingsDocumentState>>,
-}
-
-struct SettingsDocumentState {
-    snapshot: SettingsDocumentSnapshot,
-    subscribers: Vec<UnixStream>,
-}
-
-impl SettingsDocumentPublisher {
-    fn new(revision: u64, document: String) -> Self {
-        Self {
-            state: Arc::new(Mutex::new(SettingsDocumentState {
-                snapshot: SettingsDocumentSnapshot { revision, document },
-                subscribers: Vec::new(),
-            })),
-        }
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, SettingsDocumentState> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn snapshot(&self) -> SettingsDocumentSnapshot {
-        self.lock().snapshot.clone()
-    }
-
-    fn revision(&self) -> u64 {
-        self.lock().snapshot.revision
-    }
-
-    /// A pipe that turns readable after each publication and at shutdown.
-    /// It closes the subscription when dropped.
-    fn subscribe(&self) -> io::Result<UnixStream> {
-        let (sender, receiver) = UnixStream::pair()?;
-        sender.set_nonblocking(true)?;
-        receiver.set_nonblocking(true)?;
-        let mut state = self.lock();
-        // A spare wake costs the others one snapshot check, and it drops the
-        // pipes of subscribers that left since the last publication.
-        wake_subscribers(&mut state.subscribers);
-        state.subscribers.push(sender);
-        Ok(receiver)
-    }
-
-    fn publish(&self, revision: u64, document: String) -> bool {
-        let mut state = self.lock();
-        if revision < state.snapshot.revision
-            || (revision == state.snapshot.revision && document == state.snapshot.document)
-        {
-            return false;
-        }
-        state.snapshot = SettingsDocumentSnapshot { revision, document };
-        wake_subscribers(&mut state.subscribers);
-        true
-    }
-
-    fn wake_all(&self) {
-        wake_subscribers(&mut self.lock().subscribers);
+impl<T: Clone + PartialEq> Published<T> {
+    fn publish(&self, snapshot: T) -> bool {
+        self.update(snapshot, |old, new| old != new)
     }
 }
 
@@ -466,8 +422,8 @@ struct WallpaperSurface {
 #[derive(Clone)]
 pub(super) struct OutputControlPublisher {
     snapshot: Arc<RwLock<OutputControlSnapshot>>,
-    settings_documents: SettingsDocumentPublisher,
-    gamepad_focus: GamepadFocusPublisher,
+    settings_documents: Published<SettingsDocumentSnapshot>,
+    gamepad_focus: Published<GamepadFocusSnapshot>,
     wallpaper: Arc<RwLock<Option<Vec<WallpaperSurface>>>>,
     wallpaper_published: Arc<AtomicBool>,
 }
@@ -482,11 +438,11 @@ impl OutputControlPublisher {
             snapshot: Arc::new(RwLock::new(OutputControlSnapshot::new(initial))),
             wallpaper: Arc::new(RwLock::new(None)),
             wallpaper_published: Arc::new(AtomicBool::new(false)),
-            settings_documents: SettingsDocumentPublisher::new(
-                settings_revision,
-                settings_document,
-            ),
-            gamepad_focus: GamepadFocusPublisher::new(),
+            settings_documents: Published::new(SettingsDocumentSnapshot {
+                revision: settings_revision,
+                document: settings_document,
+            }),
+            gamepad_focus: Published::new(GamepadFocusSnapshot::default()),
         }
     }
 
@@ -615,11 +571,17 @@ impl OutputControlPublisher {
     }
 
     pub(super) fn settings_document_revision(&self) -> u64 {
-        self.settings_documents.revision()
+        self.settings_documents.lock().snapshot.revision
     }
 
     pub(super) fn publish_settings_document(&self, revision: u64, document: String) -> bool {
-        self.settings_documents.publish(revision, document)
+        self.settings_documents.update(
+            SettingsDocumentSnapshot { revision, document },
+            |old, new| {
+                new.revision > old.revision
+                    || (new.revision == old.revision && new.document != old.document)
+            },
+        )
     }
 
     pub(super) fn publish_gamepad_focus(&self, snapshot: GamepadFocusSnapshot) -> bool {
@@ -3141,62 +3103,28 @@ fn queue_shell_control(
 /// `shell.keyboard.state`: the on-screen keyboard's last reported height,
 /// read on the compositor loop.
 fn shell_keyboard_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
-    let (reply, result) = mpsc::sync_channel(1);
-    match events.try_send(ControlEvent::ShellKeyboard(reply)) {
-        Err(mpsc::TrySendError::Full(_)) => {
-            return error_response(Some(id), "busy", "the compositor control queue is full");
-        }
-        Err(mpsc::TrySendError::Disconnected(_)) => {
-            return error_response(
-                Some(id),
-                "unavailable",
-                "the compositor control queue is unavailable",
-            );
-        }
-        Ok(()) => {}
-    }
-    match result.recv_timeout(SHELL_COMMAND_TIMEOUT) {
+    match request_compositor(
+        id,
+        events,
+        SHELL_COMMAND_TIMEOUT,
+        "keyboard state",
+        ControlEvent::ShellKeyboard,
+    ) {
         Ok(state) => success_response(id, state),
-        Err(mpsc::RecvTimeoutError::Timeout) => error_response(
-            Some(id),
-            "timeout",
-            "the compositor did not read its keyboard state in time",
-        ),
-        Err(mpsc::RecvTimeoutError::Disconnected) => error_response(
-            Some(id),
-            "unavailable",
-            "the compositor stopped before reading its keyboard state",
-        ),
+        Err(error) => error,
     }
 }
 
 fn shell_navigation_state(id: u64, events: &SyncSender<ControlEvent>) -> Value {
-    let (reply, result) = mpsc::sync_channel(1);
-    match events.try_send(ControlEvent::ShellNavigation(reply)) {
-        Err(mpsc::TrySendError::Full(_)) => {
-            return error_response(Some(id), "busy", "the compositor control queue is full");
-        }
-        Err(mpsc::TrySendError::Disconnected(_)) => {
-            return error_response(
-                Some(id),
-                "unavailable",
-                "the compositor control queue is unavailable",
-            );
-        }
-        Ok(()) => {}
-    }
-    match result.recv_timeout(SHELL_COMMAND_TIMEOUT) {
+    match request_compositor(
+        id,
+        events,
+        SHELL_COMMAND_TIMEOUT,
+        "navigation state",
+        ControlEvent::ShellNavigation,
+    ) {
         Ok(state) => success_response(id, state),
-        Err(mpsc::RecvTimeoutError::Timeout) => error_response(
-            Some(id),
-            "timeout",
-            "the compositor did not read its navigation state in time",
-        ),
-        Err(mpsc::RecvTimeoutError::Disconnected) => error_response(
-            Some(id),
-            "unavailable",
-            "the compositor stopped before reading its navigation state",
-        ),
+        Err(error) => error,
     }
 }
 
@@ -3469,36 +3397,49 @@ fn error_response(id: Option<u64>, code: &str, message: impl Into<String>) -> Va
     })
 }
 
-fn gamepad_focus_get(id: u64, events: &SyncSender<ControlEvent>) -> Value {
-    match request_gamepad_focus(events) {
-        Ok(snapshot) => success_response(id, snapshot),
-        Err((code, message)) => error_response(Some(id), code, message),
-    }
-}
-
-fn request_gamepad_focus(
+fn request_compositor<T>(
+    id: u64,
     events: &SyncSender<ControlEvent>,
-) -> Result<GamepadFocusSnapshot, (&'static str, &'static str)> {
+    timeout: Duration,
+    what: &str,
+    event: impl FnOnce(mpsc::SyncSender<T>) -> ControlEvent,
+) -> Result<T, Value> {
     let (reply, result) = mpsc::sync_channel(1);
-    match events.try_send(ControlEvent::GamepadFocus(reply)) {
+    match events.try_send(event(reply)) {
         Err(mpsc::TrySendError::Full(_)) => {
-            return Err(("busy", "the compositor control queue is full"));
+            return Err(error_response(
+                Some(id),
+                "busy",
+                "the compositor control queue is full",
+            ));
         }
         Err(mpsc::TrySendError::Disconnected(_)) => {
-            return Err(("unavailable", "the compositor control queue is unavailable"));
+            return Err(error_response(
+                Some(id),
+                "unavailable",
+                "the compositor control queue is unavailable",
+            ));
         }
         Ok(()) => {}
     }
-    match result.recv_timeout(SHELL_COMMAND_TIMEOUT) {
-        Ok(snapshot) => Ok(snapshot),
-        Err(mpsc::RecvTimeoutError::Timeout) => Err((
+    result.recv_timeout(timeout).map_err(|error| match error {
+        mpsc::RecvTimeoutError::Timeout => error_response(
+            Some(id),
             "timeout",
-            "the compositor did not read its focus state in time",
-        )),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err((
+            format!("the compositor did not read its {what} in time"),
+        ),
+        mpsc::RecvTimeoutError::Disconnected => error_response(
+            Some(id),
             "unavailable",
-            "the compositor stopped before reading its focus state",
-        )),
+            format!("the compositor stopped before reading its {what}"),
+        ),
+    })
+}
+
+fn gamepad_focus_get(id: u64, events: &SyncSender<ControlEvent>) -> Value {
+    match request_compositor(id, events, SHELL_COMMAND_TIMEOUT, "focus state", ControlEvent::GamepadFocus) {
+        Ok(snapshot) => success_response(id, snapshot),
+        Err(error) => error,
     }
 }
 
@@ -3511,11 +3452,15 @@ fn stream_gamepad_focus(
 ) -> io::Result<()> {
     // Subscribe before the initial snapshot so no change falls between them.
     let mut wake = publisher.gamepad_focus.subscribe()?;
-    let initial = match request_gamepad_focus(events) {
+    let initial = match request_compositor(
+        request_id,
+        events,
+        SHELL_COMMAND_TIMEOUT,
+        "focus state",
+        ControlEvent::GamepadFocus,
+    ) {
         Ok(snapshot) => snapshot,
-        Err((code, message)) => {
-            return write_response(stream, &error_response(Some(request_id), code, message));
-        }
+        Err(error) => return write_response(stream, &error),
     };
     write_response(stream, &success_response(request_id, &initial))?;
     let mut last = initial;
@@ -3672,15 +3617,24 @@ mod shortcut_recording_tests {
     fn settings_publisher_wakes_on_same_revision_metadata_change() {
         use std::io::Read;
 
-        let publisher = super::SettingsDocumentPublisher::new(
-            3,
-            r#"{"alwaysOnBrightnessSupported":false}"#.to_owned(),
-        );
+        let publisher = super::Published::new(super::SettingsDocumentSnapshot {
+            revision: 3,
+            document: r#"{"alwaysOnBrightnessSupported":false}"#.to_owned(),
+        });
+        let publish = |revision: u64, document: String| {
+            publisher.update(
+                super::SettingsDocumentSnapshot { revision, document },
+                |old, new| {
+                    new.revision > old.revision
+                        || (new.revision == old.revision && new.document != old.document)
+                },
+            )
+        };
         let mut wake = publisher.subscribe().unwrap();
 
         // Identical document at the same revision does not wake subscribers.
-        assert!(!publisher.publish(3, r#"{"alwaysOnBrightnessSupported":false}"#.to_owned()));
-        assert!(!publisher.publish(2, r#"{"alwaysOnBrightnessSupported":true}"#.to_owned()));
+        assert!(!publish(3, r#"{"alwaysOnBrightnessSupported":false}"#.to_owned()));
+        assert!(!publish(2, r#"{"alwaysOnBrightnessSupported":true}"#.to_owned()));
         let mut buf = [0_u8; 4];
         assert_eq!(
             wake.read(&mut buf).unwrap_err().kind(),
@@ -3688,7 +3642,7 @@ mod shortcut_recording_tests {
         );
 
         // Runtime capability update at the same revision publishes and wakes.
-        assert!(publisher.publish(
+        assert!(publish(
             3,
             r#"{"alwaysOnBrightnessSupported":true,"alwaysOnBrightnessDefault":0.1618}"#.to_owned(),
         ));
@@ -3709,39 +3663,20 @@ mod keyboard_input_tests {
     use crate::wire::{KeyboardInput, NavigationInput};
 
     #[test]
-    fn keyboard_input_params_name_one_known_input() {
-        let parsed: KeyboardInputParams =
+    fn input_params_name_one_known_input() {
+        let keyboard: KeyboardInputParams =
             serde_json::from_value(serde_json::json!({"input": "left"})).unwrap();
-        assert_eq!(parsed.input, KeyboardInput::Left);
-        assert!(
-            serde_json::from_value::<KeyboardInputParams>(serde_json::json!({"input": "bogus"}))
-                .is_err()
-        );
-        assert!(
-            serde_json::from_value::<KeyboardInputParams>(
-                serde_json::json!({"input": "up", "extra": 1})
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn navigation_input_params_name_one_known_input() {
-        let parsed: NavigationInputParams =
+        assert_eq!(keyboard.input, KeyboardInput::Left);
+        let navigation: NavigationInputParams =
             serde_json::from_value(serde_json::json!({"input": "kill"})).unwrap();
-        assert_eq!(parsed.input, NavigationInput::Kill);
-        assert!(
-            serde_json::from_value::<NavigationInputParams>(
-                serde_json::json!({"input": "bogus"})
-            )
-            .is_err()
-        );
-        assert!(
-            serde_json::from_value::<NavigationInputParams>(
-                serde_json::json!({"input": "up", "extra": 1})
-            )
-            .is_err()
-        );
+        assert_eq!(navigation.input, NavigationInput::Kill);
+        for invalid in [
+            serde_json::json!({"input": "bogus"}),
+            serde_json::json!({"input": "up", "extra": 1}),
+        ] {
+            assert!(serde_json::from_value::<KeyboardInputParams>(invalid.clone()).is_err());
+            assert!(serde_json::from_value::<NavigationInputParams>(invalid).is_err());
+        }
     }
 }
 
@@ -3842,7 +3777,7 @@ mod gamepad_focus_tests {
 
     #[test]
     fn focus_publisher_wakes_only_on_change() {
-        let publisher = GamepadFocusPublisher::new();
+        let publisher = super::Published::<super::GamepadFocusSnapshot>::new(Default::default());
         let mut wake = publisher.subscribe().unwrap();
         assert!(!publisher.publish(GamepadFocusSnapshot::default()));
         let next = snapshot();

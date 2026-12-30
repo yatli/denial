@@ -2244,6 +2244,10 @@ pub(in super::super) fn phone_screen_on(state: &RuntimeState) -> bool {
             })
 }
 
+fn keyboard_key_is_activity(state: &RuntimeState, raw_keycode: u32) -> bool {
+    !(VOLUME_KEYS.contains(&raw_keycode) && phone_panel_dark(state))
+}
+
 fn process_keyboard_transition(
     state: &mut RuntimeState,
     keycode: Keycode,
@@ -2252,7 +2256,7 @@ fn process_keyboard_transition(
 ) -> bool {
     // A volume key on a dark phone still changes the volume, as for music
     // in a pocket, but it is no activity: it lights nothing.
-    if !(VOLUME_KEYS.contains(&keycode.raw()) && phone_panel_dark(state)) {
+    if keyboard_key_is_activity(state, keycode.raw()) {
         state.note_user_activity();
     }
     if intercept_native_escape(state, keycode.raw(), key_state) {
@@ -2681,15 +2685,34 @@ fn process_input_event(
     let mut tablet_clients_changed = false;
     let pointer_kinds = state.input_devices.pointer_kinds();
     match &event {
-        InputEvent::Keyboard { event, .. } => state.note_input_key(
-            event.device().sysname(),
-            event.key_code().raw(),
-            event.state() == KeyState::Pressed,
-        ),
+        InputEvent::Keyboard { event, .. } => {
+            let raw = event.key_code().raw();
+            state.note_input_key(
+                event.device().sysname(),
+                raw,
+                event.state() == KeyState::Pressed,
+                keyboard_key_is_activity(state, raw),
+            );
+        }
         InputEvent::PointerButton { event, .. } => state.note_input_button(
             event.device().sysname(),
             event.button_code(),
             event.state() == ButtonState::Pressed,
+        ),
+        InputEvent::TouchDown { event, .. } => state.note_input_touch(
+            event.device().sysname(),
+            i32::from(event.slot()) as u32,
+            true,
+        ),
+        InputEvent::TouchUp { event, .. } => state.note_input_touch(
+            event.device().sysname(),
+            i32::from(event.slot()) as u32,
+            false,
+        ),
+        InputEvent::TouchCancel { event, .. } => state.note_input_touch(
+            event.device().sysname(),
+            i32::from(event.slot()) as u32,
+            false,
         ),
         _ => {}
     }
@@ -3047,7 +3070,7 @@ pub(in super::super) fn install_keyboard_settings(
 }
 
 fn reset_input_devices(state: &mut RuntimeState, reset: InputDeviceReset) {
-    state.clear_held_input(reset.keyboard, reset.pointer);
+    state.clear_held_input(reset.keyboard, reset.pointer, reset.touch);
     // End direct-touch shortcut lifecycles before a seat-wide reset clears
     // their shortcut owner; otherwise the window switcher cannot finish.
     if reset.touch {

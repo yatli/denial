@@ -90,6 +90,13 @@ impl InputDevices {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) enum InputHold {
+    Key,
+    Button,
+    Touch,
+}
+
 #[derive(Default)]
 pub(super) struct RuntimeState {
     pub(super) fingerprint: fingerprint_presentation::Controller,
@@ -203,10 +210,9 @@ pub(super) struct RuntimeState {
     pub(super) sleep_transition: sleep_transition::SleepTransitionState,
     pub(super) idle_policy: idle_policy::IdlePolicy,
     pub(super) last_user_activity: Option<Instant>,
-    /// Keys and pointer buttons currently held down, by device sysname and
-    /// Linux event code: while non-empty, idle DPMS/suspend cannot fire.
-    pub(super) held_input_keys: HashSet<(String, u32)>,
-    pub(super) held_input_buttons: HashSet<(String, u32)>,
+    /// Keys, pointer buttons and touches currently held down, by kind, device
+    /// sysname and Linux event code/slot: while non-empty idle timeouts hold.
+    pub(super) held_input_holds: HashSet<(InputHold, String, u32)>,
     pub(super) navigation_surface: wire::ShellNavigationSurface,
     pub(super) power_button: idle_policy::PowerButton,
     /// KEY_WAKEUP was pressed since the last frame.
@@ -331,7 +337,10 @@ impl RuntimeState {
             .wayland
             .as_ref()
             .is_some_and(|frontend| frontend.shell_keyboard_state().visible);
-        let shell_surface = gamepad_shell_surface(keyboard_visible, self.navigation_surface);
+        let shell_surface = output_control::GamepadShellSurface::for_focus(
+            keyboard_visible,
+            self.navigation_surface,
+        );
         let client = if shell_surface == output_control::GamepadShellSurface::None {
             self.wayland
                 .as_ref()
@@ -758,54 +767,64 @@ impl RuntimeState {
     }
 
     fn input_held(&self) -> bool {
-        !self.held_input_keys.is_empty() || !self.held_input_buttons.is_empty()
+        !self.held_input_holds.is_empty()
     }
 
-    fn synchronize_input_held(&mut self, now: Instant) {
-        self.idle_policy.set_input_held(self.input_held(), now);
+    fn synchronize_input_held(&mut self, activity: bool, now: Instant) {
+        self.idle_policy.set_input_held(self.input_held(), activity, now);
     }
 
-    /// Tracks a libinput key press/release (physical or synthesized uinput) for
-    /// the held-input idle hold.
-    pub(super) fn note_input_key(&mut self, device: &str, keycode: u32, pressed: bool) {
-        let entry = (device.to_owned(), keycode);
+    fn note_input_hold(
+        &mut self,
+        kind: InputHold,
+        device: &str,
+        code: u32,
+        pressed: bool,
+        activity: bool,
+    ) {
+        let entry = (kind, device.to_owned(), code);
         let changed = if pressed {
-            self.held_input_keys.insert(entry)
+            self.held_input_holds.insert(entry)
         } else {
-            self.held_input_keys.remove(&entry)
+            self.held_input_holds.remove(&entry)
         };
         if changed {
-            self.synchronize_input_held(Instant::now());
+            self.synchronize_input_held(pressed && activity, Instant::now());
         }
     }
 
-    /// Tracks a libinput pointer-button press/release for the held-input idle hold.
+    /// Tracks a libinput key press/release (physical or synthesized uinput).
+    pub(super) fn note_input_key(
+        &mut self,
+        device: &str,
+        keycode: u32,
+        pressed: bool,
+        activity: bool,
+    ) {
+        self.note_input_hold(InputHold::Key, device, keycode, pressed, activity);
+    }
+
+    /// Tracks a libinput pointer-button press/release.
     pub(super) fn note_input_button(&mut self, device: &str, button: u32, pressed: bool) {
-        let entry = (device.to_owned(), button);
-        let changed = if pressed {
-            self.held_input_buttons.insert(entry)
-        } else {
-            self.held_input_buttons.remove(&entry)
-        };
-        if changed {
-            self.synchronize_input_held(Instant::now());
-        }
+        self.note_input_hold(InputHold::Button, device, button, pressed, true);
     }
 
-    /// Clears held keys and/or buttons after a device removal or input reset;
-    /// releasing the last hold restarts the normal idle timer.
-    pub(super) fn clear_held_input(&mut self, keyboard: bool, pointer: bool) {
-        let mut changed = false;
-        if keyboard {
-            changed |= !self.held_input_keys.is_empty();
-            self.held_input_keys.clear();
-        }
-        if pointer {
-            changed |= !self.held_input_buttons.is_empty();
-            self.held_input_buttons.clear();
-        }
-        if changed {
-            self.synchronize_input_held(Instant::now());
+    /// Tracks a libinput touch slot down/up/cancel/reset.
+    pub(super) fn note_input_touch(&mut self, device: &str, slot: u32, down: bool) {
+        self.note_input_hold(InputHold::Touch, device, slot, down, true);
+    }
+
+    /// Clears held inputs after a device removal or input reset; releasing
+    /// the last activity hold restarts the normal idle timer.
+    pub(super) fn clear_held_input(&mut self, keyboard: bool, pointer: bool, touch: bool) {
+        let before = self.held_input_holds.len();
+        self.held_input_holds.retain(|(kind, _, _)| match kind {
+            InputHold::Key => !keyboard,
+            InputHold::Button => !pointer,
+            InputHold::Touch => !touch,
+        });
+        if self.held_input_holds.len() != before {
+            self.synchronize_input_held(false, Instant::now());
         }
     }
 
@@ -1003,20 +1022,6 @@ impl RuntimeState {
     }
 }
 
-fn gamepad_shell_surface(
-    keyboard_visible: bool,
-    navigation: wire::ShellNavigationSurface,
-) -> output_control::GamepadShellSurface {
-    if keyboard_visible {
-        return output_control::GamepadShellSurface::Osk;
-    }
-    match navigation {
-        wire::ShellNavigationSurface::None => output_control::GamepadShellSurface::None,
-        wire::ShellNavigationSurface::Home => output_control::GamepadShellSurface::Home,
-        wire::ShellNavigationSurface::Recents => output_control::GamepadShellSurface::Recents,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1094,19 +1099,19 @@ mod tests {
         use output_control::GamepadShellSurface;
 
         assert_eq!(
-            gamepad_shell_surface(true, wire::ShellNavigationSurface::Recents),
+            output_control::GamepadShellSurface::for_focus(true, wire::ShellNavigationSurface::Recents),
             GamepadShellSurface::Osk
         );
         assert_eq!(
-            gamepad_shell_surface(false, wire::ShellNavigationSurface::Home),
+            output_control::GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::Home),
             GamepadShellSurface::Home
         );
         assert_eq!(
-            gamepad_shell_surface(false, wire::ShellNavigationSurface::Recents),
+            output_control::GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::Recents),
             GamepadShellSurface::Recents
         );
         assert_eq!(
-            gamepad_shell_surface(false, wire::ShellNavigationSurface::None),
+            output_control::GamepadShellSurface::for_focus(false, wire::ShellNavigationSurface::None),
             GamepadShellSurface::None
         );
     }
@@ -1140,15 +1145,19 @@ mod tests {
         let now = Instant::now();
         let mut state = RuntimeState::default();
         state.idle_policy.configure(test_idle_configuration(), now);
-        state.note_input_key("uinput-keyboard", 65, true);
+        state.note_input_key("uinput-keyboard", 65, true, true);
         assert!(state.idle_policy.next_deadline().is_none());
         state.note_input_button("uinput-mouse", 0x110, true);
-        state.note_input_key("uinput-keyboard", 65, false);
+        state.note_input_key("uinput-keyboard", 65, false, true);
         assert!(state.idle_policy.next_deadline().is_none());
-        assert!(state.held_input_keys.is_empty());
-        assert_eq!(state.held_input_buttons.len(), 1);
-        state.clear_held_input(true, true);
-        assert!(state.held_input_buttons.is_empty());
+        assert_eq!(state.held_input_holds.len(), 1);
+        state.note_input_touch("touch", 3, true);
+        assert_eq!(state.held_input_holds.len(), 2);
+        state.clear_held_input(true, true, false);
+        assert_eq!(state.held_input_holds.len(), 1);
+        assert!(state.idle_policy.next_deadline().is_none());
+        state.clear_held_input(false, false, true);
+        assert!(state.held_input_holds.is_empty());
         assert!(state.idle_policy.next_deadline().is_some());
     }
 

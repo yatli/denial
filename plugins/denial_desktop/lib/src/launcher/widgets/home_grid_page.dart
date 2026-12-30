@@ -6,7 +6,6 @@ import 'package:denial_flutter_sdk/applications.dart';
 import 'package:denial_flutter_sdk/motion.dart'
     show Motion, MotionController, SelectedListenable;
 import 'package:denial_flutter_sdk/rendering.dart';
-import 'package:denial_flutter_sdk/shell_theme.dart';
 
 import '../../state/shell_navigation.dart';
 import '../home_drag_controller.dart';
@@ -14,6 +13,7 @@ import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
 import 'home_arriving_tiles.dart';
 import 'home_tiles.dart';
+import '../../widgets/focus_ring.dart';
 
 /// One page of the home grid.
 class HomeGridPage extends StatelessWidget {
@@ -78,18 +78,9 @@ class HomeGridPage extends StatelessWidget {
             continue;
           }
           if (_shared(index) != bottomRow) continue;
-          final accent = ShellTheme.of(context).accentPalette.primary;
           return Positioned.fromRect(
             rect: geometry.itemRect(index, item),
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  border: Border.all(color: accent, width: 3),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-              ),
-            ),
+            child: const FocusRing(radius: 24, fillOpacity: 0.12),
           );
         }
         return const SizedBox.shrink();
@@ -98,7 +89,10 @@ class HomeGridPage extends StatelessWidget {
     if (isThumbnail) return Stack(clipBehavior: Clip.none, children: tiles);
     return Stack(
       clipBehavior: Clip.none,
-      children: [HomeArrivingTiles(tiles: tiles), focusRing],
+      children: [
+        HomeArrivingTiles(tiles: tiles),
+        focusRing,
+      ],
     );
   }
 }

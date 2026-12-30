@@ -22,6 +22,7 @@ import 'package:denial_flutter_sdk/shell_theme.dart';
 import '../../features/mobile/mobile_split_window_stage.dart';
 import 'overview_card_label.dart';
 import 'overview_chrome.dart';
+import '../focus_ring.dart';
 import 'recents_stats_panel.dart';
 
 /// Draws the open apps and split groups wherever the [deck] has them, while it
@@ -1110,39 +1111,6 @@ class _AppDeckLayerState extends State<AppDeckLayer>
                       fullyOpen: _recentsFullyOpen,
                       occluded: widget.statsOccluded,
                     ),
-                  if (widget.focusedCardId case final focusedId?
-                      when _poses[focusedId] != null)
-                    ValueListenableBuilder<WindowPose>(
-                      valueListenable: _poses[focusedId]!,
-                      builder: (context, pose, _) {
-                        if (pose.opacity < 0.05 || pose.rect.isEmpty) {
-                          return const SizedBox.shrink();
-                        }
-                        final accent = ShellTheme.of(context)
-                            .accentPalette
-                            .primary;
-                        return Positioned.fromRect(
-                          rect: pose.rect,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border.all(color: accent, width: 3),
-                                borderRadius: BorderRadius.circular(
-                                  pose.radius,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: accent.withValues(alpha: 0.45),
-                                    blurRadius: 18,
-                                    spreadRadius: 2,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
                   for (final id in _drawn)
                     if ((_cards[id], _poses[id]) case (
                       final card?,
@@ -1205,6 +1173,24 @@ class _AppDeckLayerState extends State<AppDeckLayer>
                               : widget.onMoveWindowToDesk,
                         ),
                       ),
+                  if (widget.focusedCardId case final focusedId?
+                      when _poses[focusedId] != null)
+                    ValueListenableBuilder<WindowPose>(
+                      valueListenable: _poses[focusedId]!,
+                      builder: (context, pose, _) {
+                        if (pose.opacity < 0.05 || pose.rect.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        return Positioned.fromRect(
+                          rect: pose.rect,
+                          child: FocusRing(
+                            radius: pose.radius,
+                            glowBlur: 18,
+                            glowSpread: 2,
+                          ),
+                        );
+                      },
+                    ),
                   if (dragSession != null) ...[
                     _RecentsDropOverlay(
                       targetListenable: _dragTarget,

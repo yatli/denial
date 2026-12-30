@@ -1,6 +1,7 @@
 import 'package:denial_desktop/src/state/notification_groups.dart';
 import 'package:denial_desktop/src/state/reference_shell_controller.dart';
 import 'package:denial_desktop/src/state/reference_shell_state.dart';
+import 'package:denial_desktop/src/state/mobile_split_state.dart';
 import 'package:denial_desktop/src/state/shell_navigation.dart';
 import 'package:denial_desktop/src/widgets/notification_open.dart';
 import 'package:denial_desktop/src/state/phone_desk.dart';
@@ -175,7 +176,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           if (input != null) {
             _handleNavigationInput(input);
           }
-        case DenialShellAction.applications
+        case DenialShellAction.applications || DenialShellAction.appDrawer
             when widget.mobilePresentation && !widget.deskBeside:
           final state = ref.read(referenceShellProvider);
           switch (homeApplicationsAction(
@@ -198,27 +199,16 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           } else {
             controller.openOverview();
           }
-        case DenialShellAction.appDrawer
+        case DenialShellAction.controlCenter
             when widget.mobilePresentation && !widget.deskBeside:
           final state = ref.read(referenceShellProvider);
-          switch (homeApplicationsAction(
-            primaryWindowNull: state.primaryWindow == null,
-            homeTransitionActive: state.homeTransitionActive,
-            overviewVisible: state.overviewVisible,
-            quickSettingsEngaged: state.quickSettingsEngaged,
-            lockLayerVisible: state.lockLayerVisible,
-          )) {
-            case HomeApplicationsAction.toggleDrawer:
-              ref.read(homeDrawerRequestsProvider).toggle();
-            case HomeApplicationsAction.goHome:
-              ref.read(referenceShellProvider.notifier).goHome();
-          }
-        case DenialShellAction.controlCenter:
-          final controller = ref.read(referenceShellProvider.notifier);
-          if (ref.read(referenceShellProvider).quickSettingsEngaged) {
-            controller.closeQuickSettings();
-          } else {
-            controller.openQuickSettings();
+          if (!state.lockLayerVisible) {
+            final controller = ref.read(referenceShellProvider.notifier);
+            if (state.quickSettingsEngaged) {
+              controller.closeQuickSettings();
+            } else {
+              controller.openQuickSettings();
+            }
           }
         default:
           break;
@@ -249,26 +239,36 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     ref.read(denialBridgeProvider).reportShellNavigationSurface(surface);
   }
 
+  List<MobileDeckCard> _recentsOrder(ReferenceShellState state) => [
+    for (final id in ref.read(referenceShellProvider.notifier).deck.order)
+      ?state.deckCardsById[id],
+  ];
+
   void _ensureRecentsFocus() {
     final state = ref.read(referenceShellProvider);
-    final controller = ref.read(referenceShellProvider.notifier);
-    final order = [
-      for (final id in controller.deck.order) ?state.deckCardsById[id],
-    ];
+    final order = _recentsOrder(state);
     if (order.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
     final current = ref.read(shellNavigationFocusProvider).recentsCardId;
     if (order.any((card) => card.id == current)) return;
-    final index = controller.deck.row.target.round().clamp(0, order.length - 1);
+    final index = ref
+        .read(referenceShellProvider.notifier)
+        .deck
+        .row
+        .target
+        .round()
+        .clamp(0, order.length - 1);
     focus.setRecentsFocus(order[index].id);
   }
 
   void _handleNavigationInput(DenialShellNavigationInput input) {
     final state = ref.read(referenceShellProvider);
-    if (state.edgePanelVisible) return;
-    if (widget.mobilePresentation &&
-        !widget.deskBeside &&
-        state.overviewVisible) {
+    final surface = _navigationSurfaceFor(state);
+    if (state.edgePanelVisible ||
+        surface == DenialShellNavigationSurface.none) {
+      return;
+    }
+    if (surface == DenialShellNavigationSurface.recents) {
       _handleRecentsNavigation(input);
     } else {
       ref.read(shellNavigationInputProvider).send(input);
@@ -279,9 +279,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     final state = ref.read(referenceShellProvider);
     final controller = ref.read(referenceShellProvider.notifier);
     final focus = ref.read(shellNavigationFocusProvider.notifier);
-    final order = [
-      for (final id in controller.deck.order) ?state.deckCardsById[id],
-    ];
+    final order = _recentsOrder(state);
     if (order.isEmpty) {
       if (input == DenialShellNavigationInput.back) controller.closeOverview();
       return;
@@ -315,10 +313,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
       case DenialShellNavigationInput.kill:
         final card = order[index];
         controller.dismissCardFromRecents(card);
-        final remaining = [
-          for (final id in controller.deck.order)
-            ?ref.read(referenceShellProvider).deckCardsById[id],
-        ];
+        final remaining = _recentsOrder(ref.read(referenceShellProvider));
         focus.setRecentsFocus(
           remaining.isEmpty
               ? null

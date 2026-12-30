@@ -94,10 +94,9 @@ impl WaylandFrontend {
         let window = self.window_for_root_surface(root)?;
         let pid = self.window_pid(&window)?;
         let window_id = self.surface_id(root)?.to_string();
-        let app_id = ManagedWindow::new(&window).and_then(|managed| {
-            let (_, app_id) = managed.metadata();
-            (!app_id.is_empty()).then_some(app_id)
-        });
+        let app_id = ManagedWindow::new(&window)
+            .and_then(|managed| managed.identity())
+            .map(|identity| identity.app_id().to_owned());
         Some(crate::output_control::GamepadFocusClient {
             pid,
             window_id,

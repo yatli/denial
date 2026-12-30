@@ -27,7 +27,7 @@ const MAX_BACKOFF: Duration = Duration::from_secs(5);
 const POLL_SLICE_MS: libc::c_int = 100;
 
 /// The shell declaration line sent as soon as the socket connects.
-pub(super) const DECLARE_LINE: &str = r#"{"v":1,"type":"declare","app":"denial-shell","role":"shell","capabilities":["focus","osk_toggle","osk_input","nav_input","home","recents"]}"#;
+pub(super) const DECLARE_LINE: &str = r#"{"v":1,"type":"declare","app":"denial-shell","role":"shell","capabilities":["focus","osk_toggle","osk_input","nav_input","home","recents","app_drawer","control_center"]}"#;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GamepadSurface {
@@ -106,11 +106,24 @@ struct WireMessage {
 }
 
 #[derive(Debug, Deserialize)]
-struct WireEvent {
-    #[serde(rename = "type")]
-    kind: Option<String>,
-    input: Option<String>,
-    fallback: Option<String>,
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WireEvent {
+    OskToggle,
+    Home,
+    Recents,
+    AppDrawer,
+    ControlCenter,
+    OskInput {
+        input: String,
+        #[serde(default)]
+        fallback: Option<String>,
+    },
+    NavInput {
+        input: String,
+    },
+    Focus {
+        input: String,
+    },
 }
 
 fn parse_keyboard_input(value: &str) -> Option<KeyboardInput> {
@@ -147,7 +160,6 @@ pub(super) fn parse_message(line: &str) -> Result<Option<ShellGamepadEvent>, Str
         return Err(format!("unsupported gamepad message type {:?}", message.kind));
     }
     let event = message.event.ok_or("gamepad event is missing")?;
-    let kind = event.kind.as_deref().ok_or("gamepad event type is missing")?;
     let surface = match message.surface.as_deref() {
         None => None,
         Some(value) => Some(
@@ -155,42 +167,37 @@ pub(super) fn parse_message(line: &str) -> Result<Option<ShellGamepadEvent>, Str
                 .ok_or_else(|| format!("unknown gamepad surface {value:?}"))?,
         ),
     };
-    match kind {
-        "osk_toggle" => Ok(Some(ShellGamepadEvent::OskToggle)),
-        "home" => Ok(Some(ShellGamepadEvent::Home)),
-        "recents" => Ok(Some(ShellGamepadEvent::Recents)),
-        "app_drawer" => Ok(Some(ShellGamepadEvent::AppDrawer)),
-        "control_center" => Ok(Some(ShellGamepadEvent::ControlCenter)),
-        "osk_input" => {
+    match event {
+        WireEvent::OskToggle => Ok(Some(ShellGamepadEvent::OskToggle)),
+        WireEvent::Home => Ok(Some(ShellGamepadEvent::Home)),
+        WireEvent::Recents => Ok(Some(ShellGamepadEvent::Recents)),
+        WireEvent::AppDrawer => Ok(Some(ShellGamepadEvent::AppDrawer)),
+        WireEvent::ControlCenter => Ok(Some(ShellGamepadEvent::ControlCenter)),
+        WireEvent::OskInput { input: name, fallback } => {
             if surface != Some(GamepadSurface::Osk) {
                 return Err(format!("osk_input needs surface osk, got {surface:?}"));
             }
-            let name = event.input.as_deref().ok_or("osk_input needs input")?;
-            let input = parse_keyboard_input(name)
+            let input = parse_keyboard_input(&name)
                 .ok_or_else(|| format!("unknown osk_input input {name:?}"))?;
-            let fallback = parse_fallback(event.fallback.as_deref())?;
-            Ok(Some(ShellGamepadEvent::OskInput { input, fallback }))
+            Ok(Some(ShellGamepadEvent::OskInput {
+                input,
+                fallback: parse_fallback(fallback.as_deref())?,
+            }))
         }
-        "nav_input" => {
-            if !matches!(
-                surface,
-                Some(GamepadSurface::Home | GamepadSurface::Recents)
-            ) {
+        WireEvent::NavInput { input: name } => {
+            if !matches!(surface, Some(GamepadSurface::Home | GamepadSurface::Recents)) {
                 return Err(format!("nav_input needs home/recents surface, got {surface:?}"));
             }
-            let name = event.input.as_deref().ok_or("nav_input needs input")?;
-            let input = parse_navigation_input(name)
+            let input = parse_navigation_input(&name)
                 .ok_or_else(|| format!("unknown nav_input input {name:?}"))?;
             Ok(Some(ShellGamepadEvent::NavInput { input }))
         }
-        "focus" => {
+        WireEvent::Focus { input: name } => {
             let surface = surface.ok_or("focus needs a surface")?;
-            let name = event.input.as_deref().ok_or("focus needs input")?;
-            let input = FocusInput::parse(name)
+            let input = FocusInput::parse(&name)
                 .ok_or_else(|| format!("unknown focus input {name:?}"))?;
             Ok(Some(ShellGamepadEvent::Focus { surface, input }))
         }
-        other => Err(format!("unknown gamepad event type {other:?}")),
     }
 }
 
@@ -671,5 +678,34 @@ mod tests {
         ] {
             assert_eq!(action(line), Some(expected), "{line}");
         }
+    }
+
+
+    #[test]
+    fn declare_line_advertises_every_shell_capability() {
+        let value: serde_json::Value = serde_json::from_str(DECLARE_LINE).unwrap();
+        assert_eq!(value["v"], 1);
+        assert_eq!(value["type"], "declare");
+        assert_eq!(value["app"], "denial-shell");
+        assert_eq!(value["role"], "shell");
+        let capabilities = value["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|capability| capability.as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            capabilities,
+            std::collections::BTreeSet::from([
+                "focus",
+                "osk_toggle",
+                "osk_input",
+                "nav_input",
+                "home",
+                "recents",
+                "app_drawer",
+                "control_center",
+            ])
+        );
     }
 }

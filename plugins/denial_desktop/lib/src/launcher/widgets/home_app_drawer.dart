@@ -34,6 +34,7 @@ import '../../state/reference_shell_controller.dart';
 import '../../state/reference_shell_metrics.dart';
 import '../../state/shell_navigation.dart';
 import '../../widgets/edge_panel_layer.dart' show KeyboardRide;
+import '../../widgets/focus_ring.dart';
 import '../../widgets/mobile_ui_metrics.dart';
 import '../home_drawer_reflow.dart';
 import '../home_drawer_search.dart';
@@ -262,6 +263,13 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   }
 
   /// The search key opens the first app found.
+  void _launchAtTile(HomeGridItem app, Rect tile) {
+    _launch(
+      app,
+      HomeTileMetrics.iconRectIn(tile, ref.read(homeIconSizeProvider)),
+    );
+  }
+
   void _openFirst() {
     final first = _found?.firstOrNull;
     final metrics = _metrics;
@@ -273,10 +281,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
         .tileAt(0)
         .translate(0, -scroll)
         .shift(box.localToGlobal(_translation.value));
-    _launch(
-      first,
-      HomeTileMetrics.iconRectIn(tile, ref.read(homeIconSizeProvider)),
-    );
+    _launchAtTile(first, tile);
   }
 
   /// The drawer is gone, or an app leaves it: the next time it opens it
@@ -302,6 +307,12 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
 
   void _handleNavigationInput(DenialShellNavigationInput input) {
     if (!mounted || _offstage || widget.openness.value <= 0.001) return;
+    final shellState = ref.read(referenceShellProvider);
+    if (shellState.lockLayerVisible ||
+        shellState.quickSettingsEngaged ||
+        shellState.edgePanelVisible) {
+      return;
+    }
     final apps = _visibleApps;
     if (apps.isEmpty) return;
     final focus = ref.read(shellNavigationFocusProvider.notifier);
@@ -344,10 +355,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
             .tileAt(index)
             .translate(0, -scroll)
             .shift(box.localToGlobal(_translation.value));
-        _launch(
-          apps[index],
-          HomeTileMetrics.iconRectIn(tile, ref.read(homeIconSizeProvider)),
-        );
+        _launchAtTile(apps[index], tile);
       case DenialShellNavigationInput.back:
         widget.onClose?.call();
       case DenialShellNavigationInput.kill:
@@ -987,19 +995,7 @@ class _DrawerTile extends ConsumerWidget {
               fit: StackFit.expand,
               children: [
                 HomeGridItemCard(item: app, allowMerge: false),
-                IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: ShellTheme.of(context).accentPalette.primary
-                          .withValues(alpha: 0.12),
-                      border: Border.all(
-                        color: ShellTheme.of(context).accentPalette.primary,
-                        width: 3,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                ),
+                const FocusRing(fillOpacity: 0.12),
               ],
             )
           : HomeGridItemCard(item: app, allowMerge: false),

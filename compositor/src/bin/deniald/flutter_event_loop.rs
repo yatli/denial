@@ -653,7 +653,6 @@ impl Session<'_, '_> {
             self.adopt_unlocked_home();
             self.expire_output_confirmation(iteration_now);
             let current_output_snapshot = self.publish_output_control_updates()?;
-            self.events.publish_gamepad_focus();
             if let Some(reason) = self.events.lifecycle.shutdown_reason() {
                 log_shutdown(reason);
                 return Ok(());
@@ -842,6 +841,7 @@ impl Session<'_, '_> {
                 background_services_due,
                 &mut self.events,
             )?;
+            self.events.publish_gamepad_focus();
             let mut cursor_demand = frame_scheduler::CaptureCursorDemand::default();
             self.events
                 .frontend()
