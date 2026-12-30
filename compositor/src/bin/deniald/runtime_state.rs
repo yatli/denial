@@ -203,6 +203,10 @@ pub(super) struct RuntimeState {
     pub(super) sleep_transition: sleep_transition::SleepTransitionState,
     pub(super) idle_policy: idle_policy::IdlePolicy,
     pub(super) last_user_activity: Option<Instant>,
+    /// Keys and pointer buttons currently held down, by device sysname and
+    /// Linux event code: while non-empty, idle DPMS/suspend cannot fire.
+    pub(super) held_input_keys: HashSet<(String, u32)>,
+    pub(super) held_input_buttons: HashSet<(String, u32)>,
     pub(super) navigation_surface: wire::ShellNavigationSurface,
     pub(super) power_button: idle_policy::PowerButton,
     /// KEY_WAKEUP was pressed since the last frame.
@@ -735,9 +739,11 @@ impl RuntimeState {
         let throttled = self
             .last_user_activity
             .is_some_and(|last| now.saturating_duration_since(last) < Self::USER_ACTIVITY_THROTTLE);
-        if throttled && !self.output_wake_needed() {
-            return;
-        }
+        // Always reset the idle/DPMS deadline, even for bursts inside the
+        // throttle window: throttling only suppresses the more expensive wake,
+        // CPU-interaction and frontend notifications below. Returning before
+        // this let continuous synthesized input leave the idle timer anchored
+        // to the last unthrottled event.
         let requests = self.idle_policy.note_activity(now);
         let woke_outputs = !requests.is_empty();
         self.queue_idle_power_requests(requests);
@@ -748,6 +754,58 @@ impl RuntimeState {
         crate::cpu_scheduling::note_interaction();
         if let Some(frontend) = self.wayland.as_mut() {
             frontend.note_idle_activity();
+        }
+    }
+
+    fn input_held(&self) -> bool {
+        !self.held_input_keys.is_empty() || !self.held_input_buttons.is_empty()
+    }
+
+    fn synchronize_input_held(&mut self, now: Instant) {
+        self.idle_policy.set_input_held(self.input_held(), now);
+    }
+
+    /// Tracks a libinput key press/release (physical or synthesized uinput) for
+    /// the held-input idle hold.
+    pub(super) fn note_input_key(&mut self, device: &str, keycode: u32, pressed: bool) {
+        let entry = (device.to_owned(), keycode);
+        let changed = if pressed {
+            self.held_input_keys.insert(entry)
+        } else {
+            self.held_input_keys.remove(&entry)
+        };
+        if changed {
+            self.synchronize_input_held(Instant::now());
+        }
+    }
+
+    /// Tracks a libinput pointer-button press/release for the held-input idle hold.
+    pub(super) fn note_input_button(&mut self, device: &str, button: u32, pressed: bool) {
+        let entry = (device.to_owned(), button);
+        let changed = if pressed {
+            self.held_input_buttons.insert(entry)
+        } else {
+            self.held_input_buttons.remove(&entry)
+        };
+        if changed {
+            self.synchronize_input_held(Instant::now());
+        }
+    }
+
+    /// Clears held keys and/or buttons after a device removal or input reset;
+    /// releasing the last hold restarts the normal idle timer.
+    pub(super) fn clear_held_input(&mut self, keyboard: bool, pointer: bool) {
+        let mut changed = false;
+        if keyboard {
+            changed |= !self.held_input_keys.is_empty();
+            self.held_input_keys.clear();
+        }
+        if pointer {
+            changed |= !self.held_input_buttons.is_empty();
+            self.held_input_buttons.clear();
+        }
+        if changed {
+            self.synchronize_input_held(Instant::now());
         }
     }
 
@@ -1062,5 +1120,89 @@ mod tests {
             output_control::GamepadShellSurface::None
         );
         assert_eq!(snapshot.client, None);
+    }
+
+    fn test_idle_configuration() -> idle_policy::IdlePolicyConfiguration {
+        idle_policy::IdlePolicyConfiguration {
+            lock_timeout: None,
+            dpms_timeout: Some(Duration::from_secs(60)),
+            suspend_timeout: None,
+            suspend_mode: idle_policy::SuspendMode::SystemDefault,
+            idle_sleep: idle_policy::IdleSleep::Suspend,
+            power_button_action: idle_policy::PowerButtonAction::Dpms,
+            power_button_long_press: idle_policy::PowerButtonLongPress::Nothing,
+            lock_after_screen_off: None,
+        }
+    }
+
+    #[test]
+    fn held_input_keys_and_buttons_block_idle_timeouts_until_release() {
+        let now = Instant::now();
+        let mut state = RuntimeState::default();
+        state.idle_policy.configure(test_idle_configuration(), now);
+        state.note_input_key("uinput-keyboard", 65, true);
+        assert!(state.idle_policy.next_deadline().is_none());
+        state.note_input_button("uinput-mouse", 0x110, true);
+        state.note_input_key("uinput-keyboard", 65, false);
+        assert!(state.idle_policy.next_deadline().is_none());
+        assert!(state.held_input_keys.is_empty());
+        assert_eq!(state.held_input_buttons.len(), 1);
+        state.clear_held_input(true, true);
+        assert!(state.held_input_buttons.is_empty());
+        assert!(state.idle_policy.next_deadline().is_some());
+    }
+
+    #[test]
+    fn throttled_activity_still_resets_the_idle_timer() {
+        let now = Instant::now();
+        let mut state = RuntimeState::default();
+        state
+            .idle_policy
+            .configure(test_idle_configuration(), now - Duration::from_secs(120));
+        // Force the throttle branch: another activity just happened.
+        state.last_user_activity = Some(now);
+        state.note_user_activity();
+        assert!(
+            state.idle_policy.next_deadline().unwrap() > Instant::now() + Duration::from_secs(50)
+        );
+    }
+
+    #[test]
+    fn gamepad_semantic_events_reset_activity_and_respect_lock() {
+        use crate::gamepad_shell::{FocusInput, GamepadSurface, ShellGamepadEvent};
+        use crate::wire::{KeyboardInput, NavigationInput};
+
+        let events = [
+            ShellGamepadEvent::OskToggle,
+            ShellGamepadEvent::Home,
+            ShellGamepadEvent::Recents,
+            ShellGamepadEvent::OskInput {
+                input: KeyboardInput::Space,
+                fallback: None,
+            },
+            ShellGamepadEvent::NavInput {
+                input: NavigationInput::Select,
+            },
+            ShellGamepadEvent::Focus {
+                surface: GamepadSurface::Osk,
+                input: FocusInput::Accept,
+            },
+            ShellGamepadEvent::Focus {
+                surface: GamepadSurface::Home,
+                input: FocusInput::Up,
+            },
+        ];
+        for event in events {
+            let mut state = RuntimeState::default();
+            state.handle_shell_gamepad_event(event);
+            assert!(state.last_user_activity.is_some());
+            assert_eq!(state.pending_shell_actions.len(), 1);
+        }
+
+        let mut locked = RuntimeState::default();
+        locked.session_lock_applied = true;
+        locked.handle_shell_gamepad_event(ShellGamepadEvent::OskToggle);
+        assert!(locked.last_user_activity.is_none());
+        assert!(locked.pending_shell_actions.is_empty());
     }
 }

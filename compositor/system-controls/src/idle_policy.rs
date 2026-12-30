@@ -637,6 +637,9 @@ pub struct IdlePolicy {
     configuration: IdlePolicyConfiguration,
     last_activity: Instant,
     inhibited: bool,
+    /// A key or pointer button is held down: idle timeouts must not fire until
+    /// it is released or its device goes away.
+    input_held: bool,
     /// An app holds automatic sleep off; the screen still turns off and
     /// locks on time.
     suspend_inhibited: bool,
@@ -673,6 +676,7 @@ impl Default for IdlePolicy {
             configuration: IdlePolicyConfiguration::default(),
             last_activity: Instant::now(),
             inhibited: false,
+            input_held: false,
             suspend_inhibited: false,
             suspend_freed_at: None,
             lock_triggered: false,
@@ -767,8 +771,9 @@ impl IdlePolicy {
         powered: bool,
     ) -> Option<IdlePowerRequest> {
         let timeout = self.configuration.dpms_timeout;
+        let input_held = self.input_held;
         let phone = self.phone.as_mut()?;
-        if inhibited {
+        if inhibited || input_held {
             phone.last_touch = now;
             phone.dpms_triggered = false;
             return None;
@@ -978,6 +983,24 @@ impl IdlePolicy {
         }
     }
 
+    /// Marks any key or pointer button held down. While held, idle lock, DPMS
+    /// and suspend deadlines do not fire; releasing the last one restarts the
+    /// normal idle interval from now.
+    pub fn set_input_held(&mut self, held: bool, now: Instant) {
+        if self.input_held == held {
+            return;
+        }
+        self.input_held = held;
+        if !held {
+            self.reset_idle_interval(now);
+            self.note_used();
+            if let Some(phone) = self.phone.as_mut() {
+                phone.last_touch = now;
+                phone.dpms_triggered = false;
+            }
+        }
+    }
+
     pub fn note_activity(&mut self, now: Instant) -> Vec<IdlePowerRequest> {
         self.note_used();
         self.light_screens(now)
@@ -1037,7 +1060,8 @@ impl IdlePolicy {
             ..IdlePolicyActions::default()
         };
 
-        if !self.lock_triggered
+        if !self.input_held
+            && !self.lock_triggered
             && self
                 .effective_lock_timeout()
                 .is_some_and(|timeout| elapsed >= timeout)
@@ -1047,17 +1071,19 @@ impl IdlePolicy {
         }
 
         let phone = self.phone_output();
-        let dpms_due = self
-            .configuration
-            .dpms_timeout
-            .is_some_and(|timeout| elapsed >= timeout);
+        let dpms_due = !self.input_held
+            && self
+                .configuration
+                .dpms_timeout
+                .is_some_and(|timeout| elapsed >= timeout);
         // A screen this policy turned off counts as dark before, and also
         // without, its KMS transition.
         let lit = outputs
             .clone()
             .any(|(output, powered)| powered && !self.blanked_outputs.contains(&output));
         self.follow_quiet(now, lit);
-        let suspend_due = !self.suspend_inhibited
+        let suspend_due = !self.input_held
+            && !self.suspend_inhibited
             && !self.suspend_triggered
             && (self.suspend_timeout_at().is_some_and(|at| now >= at)
                 || self
@@ -1105,11 +1131,15 @@ impl IdlePolicy {
     /// compositor independently. Between those edges the idle policy needs no
     /// polling; this deadline is the only timer it contributes.
     pub fn next_deadline(&self) -> Option<Instant> {
-        let phone = self.phone.as_ref().and_then(|phone| {
-            (!phone.dpms_triggered)
-                .then_some(self.configuration.dpms_timeout?)
-                .map(|timeout| phone.last_touch + timeout)
-        });
+        let phone = (!self.input_held)
+            .then(|| {
+                self.phone.as_ref().and_then(|phone| {
+                    (!phone.dpms_triggered)
+                        .then_some(self.configuration.dpms_timeout?)
+                        .map(|timeout| phone.last_touch + timeout)
+                })
+            })
+            .flatten();
         let idle = match (self.next_idle_deadline(), phone) {
             (Some(idle), Some(phone)) => Some(idle.min(phone)),
             (idle, phone) => idle.or(phone),
@@ -1121,7 +1151,7 @@ impl IdlePolicy {
     }
 
     fn next_idle_deadline(&self) -> Option<Instant> {
-        if self.inhibited {
+        if self.inhibited || self.input_held {
             return None;
         }
         let mut deadline = None;

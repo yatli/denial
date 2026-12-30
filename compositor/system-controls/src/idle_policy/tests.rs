@@ -1677,3 +1677,71 @@ fn a_phone_unplugged_after_hours_sleeps_after_the_usual_delay() {
     computer.set_suspend_inhibited(false, at(7200));
     assert!(computer.evaluate(at(7200), false, dark).suspend);
 }
+
+#[test]
+fn held_input_blocks_idle_timeouts_until_release() {
+    let now = Instant::now();
+    let mut policy = IdlePolicy::default();
+    policy.configure(
+        configuration(None, Some(Duration::from_secs(60)), Some(Duration::from_secs(120))),
+        now,
+    );
+    policy.note_activity(now);
+    policy.set_input_held(true, now);
+    assert_eq!(policy.next_deadline(), None);
+
+    let held_for = now + Duration::from_secs(180);
+    let actions = policy.evaluate(held_for, false, [(output(1), true)]);
+    assert!(actions.power_requests.is_empty());
+    assert!(!actions.lock);
+    assert!(!actions.suspend);
+
+    let released = held_for + Duration::from_secs(1);
+    policy.set_input_held(false, released);
+    assert_eq!(
+        policy.next_deadline(),
+        Some(released + Duration::from_secs(60))
+    );
+    assert!(
+        policy
+            .evaluate(released + Duration::from_secs(59), false, [(output(1), true)])
+            .power_requests
+            .is_empty()
+    );
+    let actions = policy.evaluate(released + Duration::from_secs(60), false, [(output(1), true)]);
+    assert!(actions.power_requests.iter().any(|request| {
+        request.output == output(1) && !request.powered
+    }));
+}
+
+#[test]
+fn held_input_also_holds_the_phone_panel() {
+    let now = Instant::now();
+    let mut policy = IdlePolicy::default();
+    policy.configure(
+        configuration(None, Some(Duration::from_secs(60)), None),
+        now,
+    );
+    let phone = output(7);
+    policy.set_phone_with_desk(Some(phone), now);
+    policy.set_input_held(true, now);
+    assert_eq!(policy.next_deadline(), None);
+    assert!(
+        policy
+            .evaluate_phone(now + Duration::from_secs(120), false, true)
+            .is_none()
+    );
+    let released = now + Duration::from_secs(121);
+    policy.set_input_held(false, released);
+    assert!(
+        policy
+            .evaluate_phone(released + Duration::from_secs(59), false, true)
+            .is_none()
+    );
+    assert_eq!(
+        policy
+            .evaluate_phone(released + Duration::from_secs(60), false, true)
+            .map(|request| (request.output, request.powered)),
+        Some((phone, false))
+    );
+}

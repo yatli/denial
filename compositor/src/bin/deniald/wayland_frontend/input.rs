@@ -2680,6 +2680,19 @@ fn process_input_event(
 ) -> bool {
     let mut tablet_clients_changed = false;
     let pointer_kinds = state.input_devices.pointer_kinds();
+    match &event {
+        InputEvent::Keyboard { event, .. } => state.note_input_key(
+            event.device().sysname(),
+            event.key_code().raw(),
+            event.state() == KeyState::Pressed,
+        ),
+        InputEvent::PointerButton { event, .. } => state.note_input_button(
+            event.device().sysname(),
+            event.button_code(),
+            event.state() == ButtonState::Pressed,
+        ),
+        _ => {}
+    }
     if let InputEvent::DeviceAdded { device } = &mut event {
         info!(device = %device.name(), node = device.sysname(), "input device added");
         tablet_clients_changed = tablet::register_device(state, device);
@@ -3034,6 +3047,7 @@ pub(in super::super) fn install_keyboard_settings(
 }
 
 fn reset_input_devices(state: &mut RuntimeState, reset: InputDeviceReset) {
+    state.clear_held_input(reset.keyboard, reset.pointer);
     // End direct-touch shortcut lifecycles before a seat-wide reset clears
     // their shortcut owner; otherwise the window switcher cannot finish.
     if reset.touch {
